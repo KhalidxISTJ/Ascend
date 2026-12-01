@@ -2,6 +2,7 @@ const SUPABASE_URL = 'https://cmjvwciwnfeaipzreagu.supabase.co';
 const SUPABASE_KEY = 'sb_publishable_BcbmSgqBI5r9sbcl_WcdAw_1t0cnNvO';
 const supabaseClient = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
 const googleSignINBtn = document.getElementById("google-signin-btn");
+let lastSeenUpdatedAt = null
 
 if (googleSignINBtn) {
     googleSignINBtn.addEventListener('click', async () => {
@@ -149,6 +150,7 @@ async function pullFromSupabase(userId, event) {
 
     if (row) {
         applyRemoteData(row.data);
+        lastSeenUpdatedAt = row.updated_at;
         console.log('Pulled synced data from Supabase');
     } else {
         console.log('No synced row yet — pushing local data as the first sync');
@@ -180,12 +182,13 @@ async function pushToSupabase(userId) {
 
     const bundle = collectLocalData();
     setSyncStatus("syncing");
+    const now = new Date().toISOString();
     const { error } = await supabaseClient
         .from('user_data')
         .upsert({
             user_id: userId,
             data: bundle,
-            updated_at: new Date().toISOString()
+            updated_at: now
         }, { onConflict: 'user_id' });
 
     if (error) {
@@ -193,6 +196,7 @@ async function pushToSupabase(userId) {
         setSyncStatus("error");
     } else {
         console.log('Pushed local data to Supabase');
+        lastSeenUpdatedAt = now;
         setSyncStatus("synced");
     }
 }
@@ -224,6 +228,18 @@ async function refreshFromCloud(quiet) {
     if (!userId || !window.hasPulledSuccessfully || refreshing) { return; }
     refreshing = true;
     if (!quiet) { setSyncStatus("syncing"); }
+    const { data: check, error: checkError } = await supabaseClient
+        .from('user_data')
+        .select('updated_at')
+        .eq('user_id', userId)
+        .maybeSingle();
+    if (check && !checkError && check.updated_at === lastSeenUpdatedAt) {
+        refreshing = false;
+        if (!quiet) {
+            setSyncStatus("synced");
+        }
+        return;
+    }
     const { data: row, error } = await supabaseClient
         .from('user_data')
         .select('data')
@@ -236,6 +252,9 @@ async function refreshFromCloud(quiet) {
         return;
     }
     if (row) { applyRemoteData(row.data); }
+    if (check) {
+        lastSeenUpdatedAt = check.updated_at
+    }
     if (!quiet) { setSyncStatus("synced"); }
 }
 
