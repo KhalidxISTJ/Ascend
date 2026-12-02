@@ -1,0 +1,1468 @@
+/* ==========================================
+   ROADMAP PAGE
+   Dark glass panels that match the rest of Ascend.
+   All colors come from the variables below, so the
+   whole page can be re-themed from this one block.
+========================================== */
+
+.stats-page {
+  --rm-panel: rgba(20, 28, 50, 0.85);
+  --rm-panel-solid: #141c33;
+  --rm-canvas: rgba(8, 12, 24, 0.7);
+  --rm-border: rgba(255, 255, 255, 0.12);
+  --rm-border-strong: rgba(255, 255, 255, 0.22);
+  --rm-text: #e8ecf8;
+  --rm-muted: #9aa5c4;
+  --rm-accent: #6c5ce7;
+  --rm-accent-light: #a29bfe;
+  --rm-accent-soft: rgba(108, 92, 231, 0.18);
+  --rm-danger: #ff8a80;
+  --rm-radius: 16px;
+  --rm-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+
+  width: min(1500px, 98%);
+  margin: 30px auto;
+}
+
+/* =====================================================
+   Header
+===================================================== */
+
+.header-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 16px 20px 8px;
+}
+
+.header-top h1 {
+  font-size: 2rem;
+  margin: 0;
+  font-weight: 700;
+}
+
+.header-top .ascend {
+  font-weight: 800;
+  letter-spacing: 1px;
+}
+
+.ascend-logo {
+  height: 60px;
+  width: auto;
+  display: inline-block;
+  vertical-align: middle;
+}
+
+/* ==========================================
+   MAIN LAYOUT
+========================================== */
+
+.stats-layout {
+  display: flex;
+  gap: 24px;
+  align-items: stretch;
+}
+
+.roadmap-panel,
+.inspector-panel {
+  background: var(--rm-panel);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+
+  border: 1px solid var(--rm-border);
+  border-radius: var(--rm-radius);
+
+  padding: 24px;
+
+  color: var(--rm-text);
+
+  box-shadow: var(--rm-shadow);
+}
+
+.roadmap-panel {
+  flex: 1;
+  min-width: 0;
+
+  height: 800px;
+
+  display: flex;
+  flex-direction: column;
+
+  overflow: hidden;
+}
+
+.inspector-panel {
+  flex: 0 0 340px;
+
+  height: 800px;
+  min-height: 0;
+
+  display: flex;
+  flex-direction: column;
+
+  overflow-y: auto;
+}
+
+/* ==========================================
+   PANEL HEADER
+========================================== */
+
+.panel-header {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+
+  gap: 15px;
+
+  margin-bottom: 8px;
+}
+
+#roadmapTitle {
+  margin: 0;
+
+  font-size: 1.6rem;
+  text-align: left;
+
+  color: var(--rm-text);
+  -webkit-text-stroke: 0;
+}
+
+#breadcrumb {
+  margin-top: 4px;
+
+  font-size: 0.95rem;
+  font-weight: 500;
+
+  color: var(--rm-muted);
+}
+
+#addRoadmapNodeBtn {
+  padding: 10px 18px;
+
+  border: none;
+  border-radius: 10px;
+
+  background: var(--rm-accent);
+  color: white;
+
+  cursor: pointer;
+
+  font-weight: 600;
+  white-space: nowrap;
+
+  transition:
+    filter 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+#addRoadmapNodeBtn:hover {
+  filter: brightness(1.12);
+
+  box-shadow: 0 6px 18px rgba(108, 92, 231, 0.4);
+}
+
+/* ==========================================
+   ROADMAP CANVAS
+========================================== */
+
+.roadmap-container {
+  flex: 1;
+
+  display: flex;
+
+  position: relative;
+
+  min-height: 0;
+}
+
+.roadmap-canvas {
+  flex: 1;
+
+  position: relative;
+
+  margin-top: 16px;
+
+  min-height: 0;
+
+  border: 1px solid var(--rm-border);
+  border-radius: 12px;
+
+  background-color: var(--rm-canvas);
+  background-image: radial-gradient(rgba(255, 255, 255, 0.07) 1px,
+      transparent 1px);
+  background-size: 22px 22px;
+
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+/* ==========================================
+   EMPTY TREE
+========================================== */
+
+.empty-tree {
+  position: absolute;
+
+  left: 50%;
+  top: 50%;
+
+  transform: translate(-50%, -50%);
+
+  width: 90%;
+
+  color: var(--rm-muted);
+
+  font-size: 1.1rem;
+
+  text-align: center;
+}
+
+/* ==========================================
+   ROOT ROADMAP (top-level circles)
+========================================== */
+
+.roadmap-lines {
+  position: absolute;
+
+  inset: 0;
+
+  width: 100%;
+  height: 100%;
+
+  pointer-events: none;
+
+  color: var(--rm-muted);
+
+  z-index: 0;
+}
+
+.roadmap-canvas>.roadmap-node {
+  position: absolute;
+  z-index: 2;
+
+  width: 56px;
+  height: 56px;
+
+  min-width: 56px;
+  max-width: none;
+  min-height: 56px;
+
+  padding: 0;
+
+  border-radius: 50%;
+
+  background: var(--rm-panel-solid);
+
+  border: 2px solid var(--rm-accent);
+
+  box-shadow: 0 0 0 5px var(--rm-accent-soft);
+
+  cursor: pointer;
+
+  transform: translate(-50%, -50%);
+
+  transition:
+    background 0.2s ease,
+    box-shadow 0.2s ease;
+}
+
+.roadmap-canvas>.roadmap-node:hover {
+  transform: translate(-50%, -50%);
+
+  background: var(--rm-accent);
+
+  box-shadow: 0 0 0 7px var(--rm-accent-soft);
+}
+
+.roadmap-canvas>.roadmap-node.current-node {
+  background: var(--rm-accent);
+
+  cursor: default;
+}
+
+/* Labels sit on a small pill so connector lines pass behind them */
+
+.roadmap-canvas>.roadmap-label {
+  position: absolute;
+  z-index: 2;
+
+  transform: translateX(-50%);
+
+  margin-top: 8px;
+  padding: 2px 10px;
+
+  max-width: 140px;
+
+  border-radius: 8px;
+
+  background: rgba(8, 12, 24, 0.9);
+
+  color: var(--rm-text);
+
+  font-size: 0.88rem;
+  font-weight: 600;
+
+  white-space: normal;
+
+  text-align: center;
+}
+
+/* ==========================================
+   SKILL PAGE CONTENT
+========================================== */
+
+.roadmap-content {
+  width: 100%;
+
+  display: flex;
+  flex-direction: column;
+
+  gap: 0;
+
+  color: var(--rm-text);
+}
+
+
+.roadmap-divider {
+  width: 100%;
+  height: 1px;
+
+  background: var(--rm-border);
+
+  margin: 10px 0 30px;
+}
+
+
+/* ==========================================
+   SKILL PAGE: OVERVIEW + STEPS
+========================================== */
+
+.skill-block {
+  width: min(1100px, 100%);
+
+  margin: 0 auto;
+
+  padding: 28px 40px 0;
+
+  box-sizing: border-box;
+}
+
+.skill-section-label {
+  margin: 0 0 10px;
+
+  font-size: 0.8rem;
+  font-weight: 700;
+
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+
+  color: var(--rm-muted);
+}
+
+.skill-overview p {
+  max-width: 760px;
+
+  line-height: 1.7;
+
+  color: #c3cbe3;
+
+  overflow-wrap: anywhere;
+}
+
+.skill-empty-text {
+  color: var(--rm-muted);
+
+  font-style: italic;
+}
+
+.skill-steps-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+
+  gap: 10px;
+
+  margin-bottom: 4px;
+}
+
+.skill-steps-head .skill-section-label {
+  margin: 0;
+
+  margin-right: auto;
+}
+
+.skill-steps-count {
+  font-size: 0.9rem;
+
+  color: #c3cbe3;
+
+  font-variant-numeric: tabular-nums;
+}
+
+.add-step-btn {
+  padding: 7px 14px;
+
+  border: none;
+  border-radius: 10px;
+
+  background: var(--rm-accent);
+  color: white;
+
+  cursor: pointer;
+
+  font-weight: 600;
+  font-size: 0.9rem;
+
+  transition: filter 0.2s ease;
+}
+
+.add-step-btn:hover {
+  filter: brightness(1.12);
+}
+
+.skill-steps-bar {
+  width: 100%;
+  height: 10px;
+
+  margin: 8px 0 16px;
+
+  border-radius: 999px;
+
+  background: rgba(255, 255, 255, 0.1);
+
+  overflow: hidden;
+}
+
+.skill-steps-fill {
+  height: 100%;
+
+  background: linear-gradient(90deg, var(--rm-accent), var(--rm-accent-light));
+
+  transition: width 0.35s ease;
+}
+
+.skill-steps-list {
+  display: flex;
+  flex-direction: column;
+
+  gap: 10px;
+
+  margin: 0;
+  padding: 0;
+}
+
+.skill-step {
+  list-style: none;
+
+  display: flex;
+  align-items: flex-start;
+
+  gap: 14px;
+
+  padding: 14px 16px;
+
+  border: 1px solid var(--rm-border);
+  border-radius: 12px;
+
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.skill-step.is-current {
+  border-color: rgba(162, 155, 254, 0.55);
+
+  background: rgba(108, 92, 231, 0.12);
+}
+
+.skill-step input[type="checkbox"] {
+  flex-shrink: 0;
+
+  width: 18px;
+  height: 18px;
+
+  margin: 4px 0 0;
+  padding: 0;
+
+  accent-color: var(--rm-accent);
+
+  cursor: pointer;
+}
+
+.skill-step input[type="checkbox"]:disabled {
+  cursor: not-allowed;
+}
+
+.skill-step-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.skill-step-title {
+  display: block;
+
+  font-weight: 600;
+
+  cursor: pointer;
+
+  overflow-wrap: anywhere;
+}
+
+.skill-step.is-locked .skill-step-title {
+  color: #aab3cf;
+
+  cursor: not-allowed;
+}
+
+.skill-step-num {
+  margin-right: 8px;
+
+  color: var(--rm-muted);
+
+  font-variant-numeric: tabular-nums;
+}
+
+.skill-step-project {
+  margin-top: 2px;
+
+  font-size: 0.9rem;
+
+  color: var(--rm-muted);
+
+  overflow-wrap: anywhere;
+}
+
+.skill-step.is-current .skill-step-project {
+  color: #c3cbe3;
+}
+
+.skill-step-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+
+  gap: 6px;
+}
+
+.skill-step-pill {
+  padding: 3px 10px;
+
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 999px;
+
+  font-size: 0.75rem;
+  font-weight: 600;
+
+  white-space: nowrap;
+
+  color: #8a95b5;
+}
+
+.skill-step.is-done .skill-step-pill {
+  border-color: transparent;
+
+  background: rgba(76, 175, 80, 0.16);
+
+  color: #8fe0a0;
+}
+
+.skill-step.is-current .skill-step-pill {
+  border-color: transparent;
+
+  background: rgba(108, 92, 231, 0.25);
+
+  color: #cfc9ff;
+}
+
+.skill-step-remove {
+  padding: 2px 6px;
+
+  border: none;
+  border-radius: 6px;
+
+  background: none;
+
+  color: var(--rm-muted);
+
+  cursor: pointer;
+
+  font-size: 0.8rem;
+}
+
+.skill-step-remove:hover {
+  color: var(--rm-danger);
+}
+
+/* ==========================================
+   ROADMAP NAVIGATION (tree below the steps)
+========================================== */
+
+.roadmap-navigation {
+  width: 100%;
+
+  min-height: 430px;
+
+  padding: 35px 30px 70px;
+
+  box-sizing: border-box;
+}
+
+.roadmap-tree-wrapper {
+  width: 100%;
+
+  min-height: 320px;
+
+  overflow-x: auto;
+  overflow-y: auto;
+
+  padding: 30px 25px 60px;
+
+  box-sizing: border-box;
+
+  -webkit-overflow-scrolling: touch;
+}
+
+.roadmap-tree {
+  position: relative;
+
+  min-width: max-content;
+  min-height: 220px;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  padding: 10px 30px 40px;
+
+  box-sizing: border-box;
+}
+
+.roadmap-tree .roadmap-node {
+  position: relative;
+
+  z-index: 2;
+
+  min-width: 150px;
+  max-width: 230px;
+
+  min-height: 50px;
+
+  padding: 11px 18px;
+
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 12px;
+
+  background: var(--rm-panel-solid);
+  color: var(--rm-text);
+
+  font: inherit;
+  font-weight: 600;
+
+  cursor: pointer;
+
+  box-sizing: border-box;
+
+  overflow-wrap: anywhere;
+
+  transition:
+    border-color 0.15s ease,
+    box-shadow 0.15s ease,
+    background 0.15s ease;
+}
+
+.roadmap-tree .roadmap-node:hover {
+  border-color: var(--rm-accent);
+
+  box-shadow: 0 0 0 4px var(--rm-accent-soft);
+}
+
+.roadmap-tree .roadmap-node.current-node {
+  cursor: default;
+
+  background: var(--rm-accent);
+
+  border-color: var(--rm-accent);
+
+  color: white;
+
+  font-weight: 700;
+}
+
+.roadmap-tree .roadmap-node.current-node:hover {
+  box-shadow: none;
+}
+
+.roadmap-children {
+  position: relative;
+
+  z-index: 2;
+
+  display: flex;
+
+  align-items: flex-start;
+  justify-content: center;
+
+  gap: 16px;
+
+  margin-top: 70px;
+
+  width: max-content;
+}
+
+.roadmap-leaf-message {
+  display: flex;
+  flex-direction: column;
+
+  gap: 6px;
+
+  width: min(500px, 100%);
+
+  margin: 0 auto;
+
+  padding: 18px 20px;
+
+  border: 1px dashed var(--rm-border-strong);
+
+  border-radius: 12px;
+
+  color: var(--rm-muted);
+}
+
+.roadmap-leaf-message strong {
+  color: var(--rm-text);
+}
+
+/* ==========================================
+   PROGRESS CARDS
+========================================== */
+
+.stats-grid {
+  display: grid;
+
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+
+  gap: 20px;
+
+  margin-top: 20px;
+  margin-bottom: 40px;
+}
+
+.stats-card {
+  background: var(--rm-panel);
+
+  border: 1px solid var(--rm-border);
+  border-radius: var(--rm-radius);
+
+  padding: 24px;
+
+  text-align: center;
+
+  color: var(--rm-text);
+
+  box-shadow: var(--rm-shadow);
+
+  transition:
+    transform 0.2s ease,
+    border-color 0.2s ease;
+}
+
+.stats-card:hover {
+  transform: translateY(-3px);
+
+  border-color: var(--rm-accent);
+}
+
+.stats-card h3 {
+  margin-bottom: 10px;
+
+  font-size: 0.85rem;
+  font-weight: 600;
+
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+
+  color: var(--rm-muted);
+}
+
+.stats-card p {
+  font-size: 2rem;
+
+  font-weight: 700;
+
+  color: var(--rm-text);
+}
+
+#importRoadmapBtn {
+  padding: 10px 18px;
+
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--rm-text);
+
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 12px;
+
+  font-weight: 600;
+
+  cursor: pointer;
+
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+#importRoadmapBtn:hover {
+  border-color: var(--rm-accent);
+
+  background: var(--rm-accent-soft);
+}
+
+/* ==========================================
+   INSPECTOR
+========================================== */
+
+.inspector-title {
+  margin: 0 0 12px;
+
+  font-size: 1.7rem;
+  text-align: left;
+
+  color: var(--rm-text);
+  -webkit-text-stroke: 0;
+
+  overflow-wrap: anywhere;
+}
+
+.inspector-heading {
+  margin-top: 26px;
+  margin-bottom: 10px;
+
+  font-size: 0.8rem;
+  font-weight: 700;
+
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+
+  color: var(--rm-muted);
+}
+
+.inspector-panel h4 {
+  margin: 14px 0 4px;
+
+  font-size: 0.85rem;
+  font-weight: 600;
+
+  color: var(--rm-muted);
+}
+
+.inspector-stat {
+  margin: 4px 0 10px;
+
+  font-size: 1rem;
+
+  color: var(--rm-text);
+
+  overflow-wrap: anywhere;
+}
+
+.inspector-stat-label {
+  display: block;
+
+  margin-bottom: 4px;
+
+  font-size: 0.85rem;
+  font-weight: 600;
+
+  color: var(--rm-muted);
+}
+
+.inspector-stat-value {
+  display: block;
+
+  font-size: 1rem;
+  font-weight: 400;
+
+  color: var(--rm-text);
+
+  overflow-wrap: anywhere;
+}
+
+.inspector-description {
+  margin-top: 4px;
+  margin-bottom: 14px;
+
+  line-height: 1.55;
+
+  color: var(--rm-muted);
+
+  overflow-wrap: anywhere;
+}
+
+.inspector-empty {
+  color: var(--rm-muted);
+
+  font-style: italic;
+}
+
+/* Back button (a div that reuses the card class) */
+
+.inspector-panel .stats-card {
+  margin-bottom: 14px;
+  padding: 10px 14px;
+
+  text-align: left;
+
+  font-weight: 600;
+
+  box-shadow: none;
+
+  cursor: pointer;
+}
+
+.inspector-panel .stats-card:hover {
+  transform: none;
+}
+
+/* Inputs */
+
+.inspector-panel input[type="text"],
+.inspector-panel input[type="number"],
+.inspector-panel select,
+.inspector-panel textarea,
+.description-input {
+  width: 100%;
+
+  padding: 9px 12px;
+
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--rm-text);
+
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 8px;
+
+  font: inherit;
+
+  box-sizing: border-box;
+}
+
+.inspector-panel select option {
+  background: var(--rm-panel-solid);
+  color: var(--rm-text);
+}
+
+.inspector-panel input:focus,
+.inspector-panel select:focus,
+.inspector-panel textarea:focus,
+.description-input:focus {
+  outline: none;
+
+  border-color: var(--rm-accent);
+
+  box-shadow: 0 0 0 3px var(--rm-accent-soft);
+}
+
+.description-input {
+  min-height: 100px;
+
+  resize: vertical;
+}
+
+/* Resources */
+
+.inspector-resource,
+.inspector-resource-editor {
+  margin: 8px 0;
+  padding: 12px 14px;
+
+  border: 1px solid var(--rm-border);
+  border-radius: 10px;
+
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.inspector-resource-name {
+  font-weight: 600;
+
+  overflow-wrap: anywhere;
+}
+
+.inspector-resource-link {
+  display: block;
+
+  margin-top: 4px;
+
+  font-size: 0.85rem;
+
+  color: var(--rm-accent-light);
+
+  overflow-wrap: anywhere;
+}
+
+.inspector-resource-link:hover {
+  text-decoration: underline;
+}
+
+/* Buttons */
+
+.inspector-panel button {
+  padding: 9px 14px;
+
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--rm-text);
+
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 10px;
+
+  cursor: pointer;
+
+  font-weight: 600;
+
+  transition:
+    border-color 0.2s ease,
+    background 0.2s ease;
+}
+
+.inspector-panel button:hover {
+  border-color: var(--rm-accent);
+
+  background: var(--rm-accent-soft);
+}
+
+.inspector-panel .resource-remove-btn,
+.inspector-actions button:last-child {
+  color: var(--rm-danger);
+
+  border-color: rgba(255, 138, 128, 0.35);
+}
+
+.inspector-panel .resource-remove-btn:hover,
+.inspector-actions button:last-child:hover {
+  border-color: var(--rm-danger);
+
+  background: rgba(255, 138, 128, 0.12);
+}
+
+.add-resource-btn {
+  margin-top: 8px;
+}
+
+.inspector-actions {
+  display: flex;
+
+  flex-direction: column;
+
+  gap: 10px;
+
+  margin-top: 22px;
+}
+
+/* ==========================================
+   XP BAR
+========================================== */
+
+.xp-container {
+  margin: 12px 0 22px;
+}
+
+.xp-bar {
+  width: 100%;
+  height: 10px;
+
+  border-radius: 999px;
+
+  background: rgba(255, 255, 255, 0.1);
+
+  overflow: hidden;
+}
+
+.xp-fill {
+  height: 100%;
+
+  width: 0%;
+
+  background: linear-gradient(90deg, var(--rm-accent), var(--rm-accent-light));
+
+  transition: width 0.35s ease;
+}
+
+.xp-text {
+  margin-top: 8px;
+
+  text-align: center;
+
+  font-size: 0.85rem;
+  font-weight: 600;
+
+  color: var(--rm-muted);
+}
+
+/* ==========================================
+   SKILL MASTERY
+========================================== */
+
+.skill-progression-row {
+  display: flex;
+
+  align-items: center;
+
+  width: 100%;
+
+  min-height: 42px;
+
+  margin: 6px 0;
+
+  padding: 0 12px;
+
+  box-sizing: border-box;
+
+  border: 1px solid var(--rm-border);
+
+  border-radius: 10px;
+
+  background: rgba(255, 255, 255, 0.04);
+
+  cursor: pointer;
+
+  transition: background 0.15s ease;
+}
+
+.skill-progression-row:hover {
+  background: rgba(255, 255, 255, 0.09);
+}
+
+.skill-progression-row input {
+  width: 17px;
+  height: 17px;
+
+  margin: 0 10px 0 0;
+
+  flex-shrink: 0;
+
+  accent-color: var(--rm-accent);
+}
+
+.skill-progression-row span {
+  font-size: 15px;
+
+  line-height: 1.3;
+
+  overflow-wrap: anywhere;
+}
+
+.skill-progression-row input:disabled {
+  cursor: not-allowed;
+}
+
+.skill-progression-row:has(input:disabled) {
+  opacity: 0.45;
+
+  cursor: not-allowed;
+}
+
+/* ==========================================
+   SCROLLBARS
+========================================== */
+
+.inspector-panel::-webkit-scrollbar,
+.roadmap-canvas::-webkit-scrollbar,
+.roadmap-tree-wrapper::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.inspector-panel::-webkit-scrollbar-thumb,
+.roadmap-canvas::-webkit-scrollbar-thumb,
+.roadmap-tree-wrapper::-webkit-scrollbar-thumb {
+  background: rgba(255, 255, 255, 0.2);
+
+  border-radius: 10px;
+}
+
+.inspector-panel::-webkit-scrollbar-thumb:hover,
+.roadmap-canvas::-webkit-scrollbar-thumb:hover,
+.roadmap-tree-wrapper::-webkit-scrollbar-thumb:hover {
+  background: rgba(255, 255, 255, 0.35);
+}
+
+/* ==========================================
+   TABLET
+========================================== */
+
+@media (max-width: 1100px) {
+  .stats-page {
+    width: 96%;
+  }
+
+  .stats-layout {
+    gap: 18px;
+  }
+
+  .inspector-panel {
+    flex-basis: 300px;
+
+    padding: 20px;
+  }
+
+  .roadmap-panel {
+    padding: 20px;
+  }
+
+
+  .roadmap-navigation {
+    padding-left: 20px;
+    padding-right: 20px;
+  }
+}
+
+/* ==========================================
+   TABLET / SMALL LAPTOP
+========================================== */
+
+@media (max-width: 900px) {
+  .stats-layout {
+    flex-direction: column;
+  }
+
+  .roadmap-panel {
+    width: 100%;
+
+    height: 800px;
+
+    box-sizing: border-box;
+  }
+
+  .inspector-panel {
+    flex: none;
+
+    width: 100%;
+
+    height: auto;
+
+    max-height: 650px;
+
+    box-sizing: border-box;
+  }
+
+
+  .roadmap-navigation {
+    min-height: 400px;
+
+    padding: 30px 20px 50px;
+  }
+}
+
+/* ==========================================
+   MOBILE
+========================================== */
+
+@media (max-width: 700px) {
+  .stats-page {
+    width: 94%;
+
+    margin: 15px auto;
+  }
+
+  .stats-layout {
+    gap: 16px;
+  }
+
+  .roadmap-panel {
+    height: 720px;
+
+    padding: 14px;
+
+    border-radius: 14px;
+  }
+
+  .inspector-panel {
+    padding: 18px;
+
+    border-radius: 14px;
+
+    max-height: none;
+  }
+
+  .panel-header {
+    flex-wrap: wrap;
+
+    align-items: flex-start;
+
+    margin-bottom: 8px;
+  }
+
+  #addRoadmapNodeBtn {
+    width: 100%;
+  }
+
+  .roadmap-canvas {
+    margin-top: 10px;
+
+    border-radius: 10px;
+  }
+
+
+
+
+  .roadmap-navigation {
+    min-height: 350px;
+
+    padding: 25px 12px 40px;
+  }
+
+  .roadmap-tree-wrapper {
+    min-height: 260px;
+
+    padding: 25px 12px 45px;
+  }
+
+  /* Tree stays horizontally scrollable on purpose:
+     many child nodes should not be squeezed into tiny cards. */
+
+  .roadmap-tree {
+    min-height: 200px;
+
+    padding-left: 25px;
+    padding-right: 25px;
+  }
+
+  .roadmap-tree .roadmap-node {
+    min-width: 125px;
+    max-width: 175px;
+
+    min-height: 46px;
+
+    padding: 9px 12px;
+
+    font-size: 0.9rem;
+  }
+
+  .roadmap-children {
+    gap: 12px;
+
+    margin-top: 60px;
+  }
+
+  .inspector-title {
+    font-size: 1.5rem;
+  }
+
+  .roadmap-canvas>.roadmap-node {
+    width: 50px;
+    height: 50px;
+
+    min-width: 50px;
+    min-height: 50px;
+  }
+
+  .roadmap-canvas>.roadmap-label {
+    max-width: 100px;
+
+    font-size: 0.8rem;
+  }
+
+  .stats-grid {
+    grid-template-columns: 1fr;
+
+    gap: 14px;
+  }
+
+  .stats-card {
+    padding: 20px;
+  }
+
+}
+
+/* ==========================================
+   SMALL PHONES
+========================================== */
+
+@media (max-width: 480px) {
+  .stats-page {
+    width: 92%;
+
+    margin: 10px auto;
+  }
+
+  .roadmap-panel {
+    height: 680px;
+
+    padding: 12px;
+  }
+
+  .inspector-panel {
+    padding: 15px;
+  }
+
+
+
+  .roadmap-navigation {
+    padding: 20px 8px 35px;
+  }
+
+  .roadmap-tree-wrapper {
+    padding: 20px 8px 35px;
+  }
+
+  .roadmap-tree .roadmap-node {
+    min-width: 110px;
+    max-width: 155px;
+
+    min-height: 44px;
+
+    padding: 8px 10px;
+
+    font-size: 0.82rem;
+  }
+
+  .roadmap-children {
+    gap: 10px;
+
+    margin-top: 55px;
+  }
+
+  .roadmap-canvas>.roadmap-label {
+    max-width: 85px;
+
+    font-size: 0.75rem;
+  }
+
+  .inspector-title {
+    font-size: 1.35rem;
+  }
+
+  .skill-progression-row {
+    min-height: 40px;
+
+    padding: 0 10px;
+  }
+
+  .skill-progression-row span {
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 700px) {
+  .skill-block {
+    padding: 22px 16px 0;
+  }
+
+  .skill-step {
+    flex-wrap: wrap;
+
+    padding: 14px;
+  }
+
+  .skill-step-side {
+    flex-direction: row;
+    align-items: center;
+
+    width: 100%;
+
+    padding-left: 32px;
+  }
+
+  .skill-step input[type="checkbox"] {
+    width: 22px;
+    height: 22px;
+  }
+}

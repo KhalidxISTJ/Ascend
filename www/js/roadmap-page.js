@@ -6,15 +6,11 @@ const completedQuests = quests.filter((q) => q.completed).length;
 
 const completionRate =
   quests.length === 0 ? 0 : Math.round((completedQuests / quests.length) * 100);
+
 const roadmapTitle = document.getElementById("roadmapTitle");
 const breadcrumb = document.getElementById("breadcrumb");
 const roadmapCanvas = document.getElementById("roadmapCanvas");
 const addRoadmapNodeBtn = document.getElementById("addRoadmapNodeBtn");
-
-const generateRoadmapBtn = document.getElementById("generateRoadmapBtn");
-console.log(generateRoadmapBtn);
-const roadmapPrompt = document.getElementById("roadmapPrompt");
-const aiOutput = document.getElementById("aiOutput");
 
 // =======================
 // PLAYER
@@ -33,6 +29,27 @@ let currentSkill = null;
 let navigationStack = [];
 let editingSkill = false;
 
+// =======================
+// ROOT NODE
+// =======================
+
+// The root is not a real skill. It only exists so the top level of the
+// roadmap can be drawn like any other page.
+function makeRoot() {
+  return {
+    id: "root",
+    name: "My Roadmap",
+    level: 1,
+    xp: 0,
+    description: "Your overall roadmap.",
+    children: skillTree,
+  };
+}
+
+// =======================
+// RENAME / DELETE / OPEN
+// =======================
+
 function renameSkill(id) {
   const skill = findSkillById(skillTree, id);
 
@@ -49,6 +66,7 @@ function renameSkill(id) {
   renderInspector();
   renderRoadmap();
 }
+
 function deleteSkill(id) {
   const skill = findSkillById(skillTree, id);
 
@@ -77,13 +95,7 @@ function deleteSkill(id) {
 
   saveSkillTree();
 
-  navigationStack = [
-    {
-      id: "root",
-      name: "Character Stats",
-      children: skillTree,
-    },
-  ];
+  navigationStack = [makeRoot()];
 
   currentSkill = navigationStack[0];
 
@@ -103,202 +115,296 @@ function openSkill(id) {
   renderInspector();
   renderRoadmap();
 }
-// ============================================================
-// AI STREAM READER
-// ============================================================
 
-async function readAIStream(response, onChunk) {
-  if (!response.body) {
-    throw new Error("AI server did not return a readable stream.");
-  }
+function goBack() {
+  navigationStack.pop();
 
-  const reader = response.body.getReader();
-  const decoder = new TextDecoder();
+  currentSkill = navigationStack[navigationStack.length - 1];
 
-  let buffer = "";
-  let fullResponse = "";
-
-  while (true) {
-    const { value, done } = await reader.read();
-
-    if (done) break;
-
-    buffer += decoder.decode(value, {
-      stream: true,
-    });
-
-    const events = buffer.split("\n\n");
-
-    // Keep incomplete event for the next chunk
-    buffer = events.pop() || "";
-
-    for (const event of events) {
-      const line = event.split("\n").find((line) => line.startsWith("data:"));
-
-      if (!line) continue;
-
-      const jsonText = line.slice(5).trim();
-
-      if (!jsonText) continue;
-
-      let data;
-
-      try {
-        data = JSON.parse(jsonText);
-      } catch (error) {
-        console.warn("Could not parse stream event:", jsonText);
-        continue;
-      }
-
-      if (data.type === "chunk") {
-        const chunk = data.content || "";
-
-        fullResponse += chunk;
-
-        if (onChunk) {
-          onChunk(chunk, fullResponse);
-        }
-      }
-
-      if (data.type === "error") {
-        throw new Error(data.error || "AI generation failed.");
-      }
-
-      if (data.type === "done") {
-        return fullResponse;
-      }
-    }
-  }
-
-  return fullResponse;
+  renderInspector();
+  renderRoadmap();
 }
-async function generateSkillLesson(skill) {
-  if (!skill) return;
 
-  // Don't regenerate an existing lesson
-  if (skill.lesson) {
+// =======================
+// STEPS
+// =======================
+
+// A step is { id, title, project, done }. Steps are an ordered list on a
+// skill: you finish them one at a time, so later steps stay locked until
+// the earlier ones are done.
+
+function addStep(skill) {
+  const title = prompt("Step name:");
+
+  if (!title || !title.trim()) return;
+
+  const project = prompt("Small project for this step (optional):") || "";
+
+  if (!skill.steps) {
+    skill.steps = [];
+  }
+
+  skill.steps.push({
+    id: crypto.randomUUID(),
+    title: title.trim(),
+    project: project.trim(),
+    done: false,
+  });
+
+  saveSkillTree();
+
+  renderRoadmap();
+}
+
+function removeStep(skill, stepId) {
+  const step = (skill.steps || []).find((s) => s.id === stepId);
+
+  if (!step) return;
+
+  const confirmed = confirm(`Remove "${step.title}"?`);
+
+  if (!confirmed) return;
+
+  skill.steps = skill.steps.filter((s) => s.id !== stepId);
+
+  saveSkillTree();
+
+  renderRoadmap();
+}
+
+function toggleStep(skill, stepId, done) {
+  const step = (skill.steps || []).find((s) => s.id === stepId);
+
+  if (!step) return;
+
+  step.done = done;
+
+  saveSkillTree();
+
+  renderRoadmap();
+}
+
+function renderOverview(container, skill) {
+  const section = document.createElement("section");
+
+  section.className = "skill-block skill-overview";
+
+  const label = document.createElement("h3");
+
+  label.className = "skill-section-label";
+  label.textContent = "Overview";
+
+  section.appendChild(label);
+
+  const text = document.createElement("p");
+
+  if (skill.description) {
+    text.textContent = skill.description;
+  } else {
+    text.className = "skill-empty-text";
+    text.textContent = "No overview yet. Use Edit on the right to add one.";
+  }
+
+  section.appendChild(text);
+
+  container.appendChild(section);
+}
+
+function renderSteps(container, skill) {
+  if (!skill.steps) {
+    skill.steps = [];
+  }
+
+  const steps = skill.steps;
+
+  const doneCount = steps.filter((s) => s.done).length;
+
+  // The first step that is not done is the one you are working on.
+  const currentIndex = steps.findIndex((s) => !s.done);
+
+  const section = document.createElement("section");
+
+  section.className = "skill-block skill-steps";
+
+  container.appendChild(section);
+
+  // -------------------------
+  // HEADER
+  // -------------------------
+
+  const head = document.createElement("div");
+
+  head.className = "skill-steps-head";
+
+  section.appendChild(head);
+
+  const label = document.createElement("h3");
+
+  label.className = "skill-section-label";
+  label.textContent = "Steps";
+
+  head.appendChild(label);
+
+  const count = document.createElement("span");
+
+  count.className = "skill-steps-count";
+  count.textContent = `${doneCount} of ${steps.length} done`;
+
+  head.appendChild(count);
+
+  const addBtn = document.createElement("button");
+
+  addBtn.type = "button";
+  addBtn.className = "add-step-btn";
+  addBtn.textContent = "+ Add Step";
+
+  addBtn.onclick = () => {
+    addStep(skill);
+  };
+
+  head.appendChild(addBtn);
+
+  // -------------------------
+  // PROGRESS BAR
+  // -------------------------
+
+  const bar = document.createElement("div");
+
+  bar.className = "skill-steps-bar";
+
+  const fill = document.createElement("div");
+
+  fill.className = "skill-steps-fill";
+
+  const percent = steps.length === 0 ? 0 : (doneCount / steps.length) * 100;
+
+  fill.style.width = `${percent}%`;
+
+  bar.appendChild(fill);
+
+  section.appendChild(bar);
+
+  // -------------------------
+  // EMPTY
+  // -------------------------
+
+  if (steps.length === 0) {
+    const empty = document.createElement("p");
+
+    empty.className = "skill-empty-text";
+    empty.textContent =
+      "No steps yet. Add the first one, like a topic to learn with a small project.";
+
+    section.appendChild(empty);
+
     return;
   }
 
-  const lessonText = document.querySelector(".roadmap-lesson-text");
+  // -------------------------
+  // LIST
+  // -------------------------
 
-  if (lessonText) {
-    lessonText.innerHTML = `
-      <div class="lesson-loading">
-        <div class="lesson-loading-title">
-          🧠 Generating lesson...
-        </div>
+  const list = document.createElement("ol");
 
-        <div class="lesson-stream-preview"></div>
-      </div>
-    `;
-  }
+  list.className = "skill-steps-list";
 
-  const streamPreview = lessonText?.querySelector(".lesson-stream-preview");
+  section.appendChild(list);
 
-  try {
-    const response = await fetch("http://localhost:3000/api/ai", {
-      method: "POST",
+  steps.forEach((step, index) => {
+    const isDone = step.done;
+    const isCurrent = !isDone && index === currentIndex;
+    const isLocked = !isDone && !isCurrent;
 
-      headers: {
-        "Content-Type": "application/json",
-      },
+    const item = document.createElement("li");
 
-      body: JSON.stringify({
-        prompt: `
-Create a detailed mastery lesson for this Ascend skill:
+    item.className = "skill-step";
 
-Skill: ${skill.name}
+    if (isDone) item.classList.add("is-done");
+    if (isCurrent) item.classList.add("is-current");
+    if (isLocked) item.classList.add("is-locked");
 
-Description:
-${skill.description || "No description available."}
+    // Checkbox
 
-Difficulty:
-${skill.difficulty || "Medium"}
+    const checkbox = document.createElement("input");
 
-Estimated Hours:
-${skill.estimatedHours || 0}
+    checkbox.type = "checkbox";
+    checkbox.id = `step-${step.id}`;
+    checkbox.checked = isDone;
+    checkbox.disabled = isLocked;
 
-The lesson should teach this skill thoroughly and support the learner's
-progression from Learn through Master.
+    checkbox.onchange = () => {
+      toggleStep(skill, step.id, checkbox.checked);
+    };
 
-Use the skill's description and difficulty as context.
-          `.trim(),
+    item.appendChild(checkbox);
 
-        mode: "lesson",
-      }),
-    });
+    // Body
 
-    if (!response.ok) {
-      throw new Error(`Server error: ${response.status}`);
+    const body = document.createElement("div");
+
+    body.className = "skill-step-body";
+
+    const title = document.createElement("label");
+
+    title.className = "skill-step-title";
+    title.htmlFor = checkbox.id;
+
+    const num = document.createElement("span");
+
+    num.className = "skill-step-num";
+    num.textContent = index + 1;
+
+    title.appendChild(num);
+    title.appendChild(document.createTextNode(step.title));
+
+    body.appendChild(title);
+
+    if (step.project) {
+      const project = document.createElement("div");
+
+      project.className = "skill-step-project";
+      project.textContent = `Project: ${step.project}`;
+
+      body.appendChild(project);
     }
 
-    // ========================================================
-    // STREAM LESSON
-    // ========================================================
+    item.appendChild(body);
 
-    const rawLesson = await readAIStream(response, (chunk, fullResponse) => {
-      if (!streamPreview) return;
+    // Side: status + remove
 
-      // Show the AI working in real time.
-      // The final JSON will be replaced with the
-      // formatted lesson after generation finishes.
+    const side = document.createElement("div");
 
-      streamPreview.textContent = fullResponse;
+    side.className = "skill-step-side";
 
-      // Keep the newest content visible.
-      streamPreview.scrollTop = streamPreview.scrollHeight;
-    });
+    const pill = document.createElement("span");
 
-    // ========================================================
-    // PARSE FINAL JSON
-    // ========================================================
+    pill.className = "skill-step-pill";
+    pill.textContent = isDone ? "Done" : isCurrent ? "In progress" : "Locked";
 
-    let lesson;
+    side.appendChild(pill);
 
-    try {
-      lesson = JSON.parse(rawLesson);
-    } catch (error) {
-      console.error("Invalid lesson JSON:", rawLesson);
+    const removeBtn = document.createElement("button");
 
-      throw new Error(
-        "AI finished generating, but returned invalid lesson JSON.",
-      );
-    }
+    removeBtn.type = "button";
+    removeBtn.className = "skill-step-remove";
+    removeBtn.textContent = "Remove";
 
-    if (!lesson || typeof lesson !== "object") {
-      throw new Error("AI returned an invalid lesson format.");
-    }
+    removeBtn.onclick = () => {
+      removeStep(skill, step.id);
+    };
 
-    // ========================================================
-    // SAVE
-    // ========================================================
+    side.appendChild(removeBtn);
 
-    skill.lesson = lesson;
+    item.appendChild(side);
 
-    saveSkillTree();
-
-    // ========================================================
-    // RENDER FINAL LESSON
-    // ========================================================
-
-    renderRoadmap();
-
-    console.log("Lesson generated:", lesson);
-  } catch (error) {
-    console.error("Lesson generation failed:", error);
-
-    if (lessonText) {
-      lessonText.innerHTML = `
-        <div class="lesson-error">
-          ❌ Failed to generate lesson.
-          <br><br>
-          ${error.message}
-        </div>
-      `;
-    }
-  }
+    list.appendChild(item);
+  });
 }
+
+// =======================
+// INSPECTOR HELPERS
+// =======================
+
 function createDropdown(options, value, onChange) {
   const select = document.createElement("select");
 
@@ -319,6 +425,7 @@ function createDropdown(options, value, onChange) {
 
   return select;
 }
+
 function createNumberInput(value, onChange) {
   const input = document.createElement("input");
 
@@ -341,6 +448,7 @@ function createTextArea(value, onChange) {
 
   return textarea;
 }
+
 function createTextInput(value, onChange) {
   const input = document.createElement("input");
 
@@ -352,6 +460,11 @@ function createTextInput(value, onChange) {
 
   return input;
 }
+
+// =======================
+// INSPECTOR
+// =======================
+
 function renderInspector() {
   const inspector = document.querySelector(".inspector-panel");
 
@@ -436,29 +549,23 @@ function renderInspector() {
   inspector.appendChild(xpContainer);
 
   // =========================
-  // OVERVIEW
+  // OVERVIEW (edit mode only,
+  // the skill page shows it)
   // =========================
 
-  const overviewLabel = document.createElement("h3");
-
-  overviewLabel.className = "inspector-heading";
-  overviewLabel.textContent = "Overview";
-
-  inspector.appendChild(overviewLabel);
-
   if (editingSkill) {
+    const overviewLabel = document.createElement("h3");
+
+    overviewLabel.className = "inspector-heading";
+    overviewLabel.textContent = "Overview";
+
+    inspector.appendChild(overviewLabel);
+
     inspector.appendChild(
       createTextArea(currentSkill.description || "", (value) => {
         currentSkill.description = value;
       }),
     );
-  } else {
-    const overview = document.createElement("p");
-
-    overview.className = "inspector-description";
-    overview.textContent = currentSkill.description || "No overview yet.";
-
-    inspector.appendChild(overview);
   }
 
   // =========================
@@ -760,6 +867,7 @@ function renderInspector() {
 
     inspector.appendChild(addResourceBtn);
   }
+
   // =========================
   // ACTIONS
   // =========================
@@ -779,6 +887,9 @@ function renderInspector() {
 
     if (!editingSkill) {
       saveSkillTree();
+
+      // The overview shows on the skill page, so refresh it too.
+      renderRoadmap();
     }
 
     renderInspector();
@@ -786,15 +897,6 @@ function renderInspector() {
 
   buttonGroup.appendChild(editBtn);
 
-  const addChildBtn = document.createElement("button");
-
-  addChildBtn.textContent = "+ Add Child";
-
-  addChildBtn.onclick = () => {
-    addChildSkill(currentSkill);
-  };
-
-  buttonGroup.appendChild(addChildBtn);
 
   const deleteBtn = document.createElement("button");
 
@@ -807,30 +909,9 @@ function renderInspector() {
   buttonGroup.appendChild(deleteBtn);
 }
 
-function goBack() {
-  navigationStack.pop();
-
-  currentSkill = navigationStack[navigationStack.length - 1];
-
-  renderInspector();
-  renderRoadmap();
-}
-navigationStack = [
-  {
-    id: "root",
-    name: "Character Stats",
-    level: 1,
-    xp: 0,
-    description: "Your overall character progression.",
-    children: skillTree,
-  },
-];
-
-currentSkill = navigationStack[0];
-console.log(layoutTree(currentSkill));
-
-renderInspector();
-renderRoadmap();
+// =======================
+// LAYOUT HELPER
+// =======================
 
 function layoutTree(root) {
   const layout = [];
@@ -852,10 +933,32 @@ function layoutTree(root) {
   return layout;
 }
 
+// =======================
+// ROADMAP (LEFT PANEL)
+// =======================
+
+function updateHeader() {
+  roadmapTitle.textContent = currentSkill.name;
+
+  if (currentSkill.id === "root") {
+    breadcrumb.textContent =
+      "Broad at the top, more specific as you go down. Select a skill to open it.";
+  } else {
+    breadcrumb.textContent = navigationStack
+      .map((skill) => skill.name)
+      .join(" / ");
+  }
+  addRoadmapNodeBtn.textContent =
+    currentSkill.id === "root" ? "+ Add Skill" : "+ Add Sub-skill";
+
+}
+
 function renderRoadmap() {
   if (!currentSkill) return;
 
   roadmapCanvas.innerHTML = "";
+
+  updateHeader();
 
   // ==========================================
   // ROOT PAGE
@@ -876,229 +979,9 @@ function renderRoadmap() {
 
   roadmapCanvas.appendChild(content);
 
-  // ==========================================
-  // LESSON
-  // ==========================================
+  renderOverview(content, currentSkill);
 
-  const lessonSection = document.createElement("section");
-
-  lessonSection.className = "roadmap-lesson";
-
-  content.appendChild(lessonSection);
-
-  const lessonHeading = document.createElement("h2");
-
-  lessonHeading.className = "roadmap-section-title";
-  lessonHeading.textContent = "Lesson";
-
-  lessonSection.appendChild(lessonHeading);
-
-  const lessonText = document.createElement("div");
-
-  lessonText.className = "roadmap-lesson-text";
-
-  lessonSection.appendChild(lessonText);
-
-  // ==========================================
-  // NO LESSON YET
-  // ==========================================
-
-  if (!currentSkill.lesson) {
-    lessonText.innerHTML = `
-    <div class="lesson-empty">
-      <p>
-        No lesson has been generated for this skill yet.
-      </p>
-
-      <button
-        type="button"
-        class="generate-lesson-btn"
-        id="generateLessonBtn"
-      >
-        🧠 Generate Lesson
-      </button>
-    </div>
-  `;
-
-    const generateLessonBtn = lessonText.querySelector("#generateLessonBtn");
-
-    generateLessonBtn.onclick = () => {
-      generateSkillLesson(currentSkill);
-    };
-  }
-
-  // ==========================================
-  // LESSON EXISTS
-  // ==========================================
-  else {
-    const lesson = currentSkill.lesson;
-
-    // -------------------------
-    // OVERVIEW
-    // -------------------------
-
-    if (lesson.overview) {
-      const overview = document.createElement("div");
-
-      overview.className = "lesson-overview";
-
-      overview.textContent = lesson.overview;
-
-      lessonText.appendChild(overview);
-    }
-
-    // -------------------------
-    // CONTENT
-    // -------------------------
-
-    if (lesson.content) {
-      const contentBlock = document.createElement("div");
-
-      contentBlock.className = "lesson-content";
-
-      contentBlock.textContent = lesson.content;
-
-      lessonText.appendChild(contentBlock);
-    }
-
-    // -------------------------
-    // KEY CONCEPTS
-    // -------------------------
-
-    if (Array.isArray(lesson.keyConcepts) && lesson.keyConcepts.length > 0) {
-      const heading = document.createElement("h3");
-
-      heading.textContent = "Key Concepts";
-
-      lessonText.appendChild(heading);
-
-      const list = document.createElement("ul");
-
-      lesson.keyConcepts.forEach((concept) => {
-        if (!concept || !concept.trim()) return;
-
-        const item = document.createElement("li");
-
-        item.textContent = concept;
-
-        list.appendChild(item);
-      });
-
-      lessonText.appendChild(list);
-    }
-
-    // -------------------------
-    // EXAMPLES
-    // -------------------------
-
-    if (Array.isArray(lesson.examples) && lesson.examples.length > 0) {
-      const heading = document.createElement("h3");
-
-      heading.textContent = "Examples";
-
-      lessonText.appendChild(heading);
-
-      lesson.examples.forEach((example) => {
-        if (!example) return;
-
-        const exampleCard = document.createElement("div");
-
-        exampleCard.className = "lesson-example";
-
-        if (example.title) {
-          const title = document.createElement("h4");
-
-          title.textContent = example.title;
-
-          exampleCard.appendChild(title);
-        }
-
-        if (example.explanation) {
-          const explanation = document.createElement("p");
-
-          explanation.textContent = example.explanation;
-
-          exampleCard.appendChild(explanation);
-        }
-
-        if (example.code) {
-          const code = document.createElement("pre");
-
-          const codeElement = document.createElement("code");
-
-          codeElement.textContent = example.code;
-
-          code.appendChild(codeElement);
-
-          exampleCard.appendChild(code);
-        }
-
-        lessonText.appendChild(exampleCard);
-      });
-    }
-
-    // -------------------------
-    // COMMON MISTAKES
-    // -------------------------
-
-    if (
-      Array.isArray(lesson.commonMistakes) &&
-      lesson.commonMistakes.length > 0
-    ) {
-      const heading = document.createElement("h3");
-
-      heading.textContent = "Common Mistakes";
-
-      lessonText.appendChild(heading);
-
-      const list = document.createElement("ul");
-
-      lesson.commonMistakes.forEach((mistake) => {
-        if (!mistake || !mistake.trim()) {
-          return;
-        }
-
-        const item = document.createElement("li");
-
-        item.textContent = mistake;
-
-        list.appendChild(item);
-      });
-
-      lessonText.appendChild(list);
-    }
-
-    // -------------------------
-    // MASTERY CRITERIA
-    // -------------------------
-
-    if (
-      Array.isArray(lesson.masteryCriteria) &&
-      lesson.masteryCriteria.length > 0
-    ) {
-      const heading = document.createElement("h3");
-
-      heading.textContent = "Mastery Criteria";
-
-      lessonText.appendChild(heading);
-
-      const list = document.createElement("ul");
-
-      lesson.masteryCriteria.forEach((criteria) => {
-        if (!criteria || !criteria.trim()) {
-          return;
-        }
-
-        const item = document.createElement("li");
-
-        item.textContent = criteria;
-
-        list.appendChild(item);
-      });
-
-      lessonText.appendChild(list);
-    }
-  }
+  renderSteps(content, currentSkill);
 
   // ==========================================
   // ROADMAP
@@ -1120,9 +1003,9 @@ function renderRoadmap() {
 
   // Heading
 
-  const roadmapHeading = document.createElement("h2");
+  const roadmapHeading = document.createElement("h3");
 
-  roadmapHeading.className = "roadmap-section-title";
+  roadmapHeading.className = "skill-section-label";
   roadmapHeading.textContent = "Roadmap";
 
   roadmapSection.appendChild(roadmapHeading);
@@ -1147,10 +1030,9 @@ function renderRoadmap() {
     leafMessage.className = "roadmap-leaf-message";
 
     leafMessage.innerHTML = `
-      <strong>End of this roadmap branch</strong>
+      <strong>No sub-skills yet</strong>
       <span>
-        This is currently the deepest skill in this branch.
-        Use the lesson above to study this skill.
+        Use "+ Add Sub-skill" at the top to break this skill into smaller ones.
       </span>
     `;
 
@@ -1268,6 +1150,7 @@ function renderRoadmap() {
     svg.setAttribute("height", treeCanvas.scrollHeight);
   });
 }
+
 function renderRootRoadmap() {
   // ==========================================
   // ROOT ROADMAP
@@ -1320,7 +1203,7 @@ function renderRootRoadmap() {
 
     empty.className = "empty-tree";
 
-    empty.textContent = "No skills yet.";
+    empty.textContent = "No skills yet. Use + Add Skill to start.";
 
     roadmapCanvas.appendChild(empty);
 
@@ -1399,6 +1282,11 @@ function renderRootRoadmap() {
 
   svg.setAttribute("height", roadmapCanvas.scrollHeight);
 }
+
+// =======================
+// ADD SKILL
+// =======================
+
 function addChildSkill(parentSkill) {
   const name = prompt("Skill name:");
 
@@ -1429,6 +1317,8 @@ function addChildSkill(parentSkill) {
 
     quests: [],
 
+    steps: [],
+
     notes: "",
 
     children: [],
@@ -1442,12 +1332,19 @@ function addChildSkill(parentSkill) {
 
 addRoadmapNodeBtn.onclick = function () {
   if (!currentSkill) {
-    alert("Select a stat first.");
+    alert("Select a skill first.");
     return;
   }
 
   addChildSkill(currentSkill);
 };
+
+// =======================
+// MIGRATE OLD SKILLS
+// =======================
+
+// Fills in any field an older saved skill is missing, so the rest of the
+// page can rely on it being there.
 function migrateSkills(nodes) {
   nodes.forEach((skill) => {
     if (!skill.description) {
@@ -1469,17 +1366,6 @@ function migrateSkills(nodes) {
     if (!skill.children) {
       skill.children = [];
     }
-    if (skill.completed === undefined) {
-      skill.completed = false;
-    }
-
-    if (skill.unlocked === undefined) {
-      skill.unlocked = true;
-    }
-
-    if (!skill.icon) {
-      skill.icon = "";
-    }
 
     if (skill.completed === undefined) {
       skill.completed = false;
@@ -1496,9 +1382,11 @@ function migrateSkills(nodes) {
     if (skill.prerequisite === undefined) {
       skill.prerequisite = null;
     }
+
     if (!skill.resources) {
       skill.resources = [];
     }
+
     if (skill.progress === undefined) {
       skill.progress = 0;
     }
@@ -1523,53 +1411,18 @@ function migrateSkills(nodes) {
       skill.quests = [];
     }
 
+    if (!skill.steps) {
+      skill.steps = [];
+    }
+
     migrateSkills(skill.children);
   });
 }
 
-migrateSkills(skillTree);
-saveSkillTree();
-console.log(layoutTree(currentSkill));
+// =======================
+// IMPORT ROADMAP (JSON FILE)
+// =======================
 
-const testImportBtn = document.getElementById("testImportBtn");
-
-if (testImportBtn) {
-  testImportBtn.onclick = () => {
-    importRoadmap({
-      name: "Programming",
-      description: "Learn to build software.",
-      children: [
-        {
-          name: "HTML",
-          children: [],
-        },
-        {
-          name: "CSS",
-          children: [],
-        },
-        {
-          name: "JavaScript",
-          children: [
-            {
-              name: "Variables",
-              children: [],
-            },
-            {
-              name: "Functions",
-              children: [],
-            },
-            {
-              name: "Objects",
-              children: [],
-            },
-          ],
-        },
-      ],
-    });
-
-    renderRoadmap();
-  };
-}
 const importBtn = document.getElementById("importRoadmapBtn");
 const roadmapFile = document.getElementById("roadmapFile");
 
@@ -1590,16 +1443,19 @@ roadmapFile.onchange = (event) => {
 
       importRoadmap(json);
 
+      migrateSkills(skillTree);
+      saveSkillTree();
+
+      navigationStack = [makeRoot()];
+      currentSkill = navigationStack[0];
+
+      renderInspector();
       renderRoadmap();
 
       alert("Roadmap imported!");
     } catch (err) {
       alert("Invalid roadmap JSON.");
       console.error(err);
-
-      generateRoadmapBtn.disabled = false;
-
-      aiOutput.textContent = "❌ " + err.message;
     }
   };
 
@@ -1607,137 +1463,15 @@ roadmapFile.onchange = (event) => {
 };
 
 // =======================
-// AI
+// START
 // =======================
 
-generateRoadmapBtn.onclick = async () => {
-  const prompt = roadmapPrompt.value.trim();
+migrateSkills(skillTree);
+saveSkillTree();
 
-  if (!prompt) {
-    alert("Please enter a topic.");
-    return;
-  }
+navigationStack = [makeRoot()];
 
-  console.log("Sending request...");
+currentSkill = navigationStack[0];
 
-  aiOutput.textContent = "🧠 Generating roadmap...";
-
-  generateRoadmapBtn.disabled = true;
-
-  try {
-    const res = await fetch("http://localhost:3000/api/ai", {
-      method: "POST",
-
-      headers: {
-        "Content-Type": "application/json",
-      },
-
-      body: JSON.stringify({
-        prompt,
-        mode: "roadmap",
-      }),
-    });
-
-    if (!res.ok) {
-      throw new Error(`Server error: ${res.status}`);
-    }
-
-    // ========================================================
-    // STREAM ROADMAP
-    // ========================================================
-
-    const roadmap = await readAIStream(res, (chunk, fullResponse) => {
-      // Show live generation
-      aiOutput.textContent = "🧠 Building roadmap...\n\n" + fullResponse;
-
-      // Keep newest content visible
-      aiOutput.scrollTop = aiOutput.scrollHeight;
-    });
-
-    // ========================================================
-    // PARSE ROADMAP
-    // ========================================================
-
-    let roadmapData;
-
-    try {
-      roadmapData = JSON.parse(roadmap);
-    } catch (parseError) {
-      console.error("AI did not return valid JSON:", roadmap);
-
-      aiOutput.textContent =
-        "❌ The AI did not return a valid roadmap.\n\n" + roadmap;
-
-      return;
-    }
-
-    // ========================================================
-    // VALIDATE ROADMAP
-    // ========================================================
-
-    if (!roadmapData || typeof roadmapData !== "object") {
-      throw new Error("Invalid roadmap format.");
-    }
-
-    if (!roadmapData.name) {
-      throw new Error("Roadmap is missing a name.");
-    }
-
-    if (!Array.isArray(roadmapData.children)) {
-      roadmapData.children = [];
-    }
-
-    console.log("Valid roadmap:", roadmapData);
-
-    // ========================================================
-    // IMPORT
-    // ========================================================
-
-    const rootSkill = importRoadmap(roadmapData);
-
-    // ========================================================
-    // UPDATE UI
-    // ========================================================
-
-    navigationStack = [
-      {
-        id: "root",
-
-        name: "Character Stats",
-
-        level: 1,
-
-        xp: 0,
-
-        description: "Your overall character progression.",
-
-        children: skillTree,
-      },
-    ];
-
-    currentSkill = navigationStack[0];
-
-    renderInspector();
-    renderRoadmap();
-
-    // ========================================================
-    // RESULT
-    // ========================================================
-
-    aiOutput.textContent =
-      `✅ Roadmap created: ${rootSkill.name}\n\n` +
-      JSON.stringify(roadmapData, null, 2);
-
-    roadmapPrompt.value = "";
-
-    console.log("Roadmap successfully imported:", rootSkill);
-  } catch (error) {
-    console.error("Roadmap generation failed:", error);
-
-    aiOutput.textContent = "❌ Failed to generate roadmap.\n\n" + error.message;
-  } finally {
-    generateRoadmapBtn.disabled = false;
-  }
-};
-
-createAIDrawer();
+renderInspector();
+renderRoadmap();
