@@ -216,7 +216,7 @@ function skipQuest(quest) {
   window.dispatchEvent(new CustomEvent("questStateChanged"));
 }
 function updateDashboard() {
-  const todayQuests = (JSON.parse(localStorage.getItem(user + "_savedQuests")) || []).filter((quest) => { return isQuestScheduledToday(quest); });
+  const todayQuests = (JSON.parse(localStorage.getItem(user + "_savedQuests")) || []).filter((quest) => { return isQuestScheduledToday(quest) && !isQuestPausedFromHome(quest); });
   const mission = getCurrentMission();
 
   // =====================

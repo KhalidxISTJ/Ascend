@@ -164,6 +164,77 @@
     }
 
     // =====================
+    // PAUSE ADAPTIVE QUESTS
+    // =====================
+    // While paused, adaptive quests stay off the Home page (they still show on the Quests
+    // page and can still be completed). Saved on this device only, in
+    // <user>_adaptivePausedUntil as "YYYY-MM-DD": the first day they come back.
+    // quests.js reads the same key (isAdaptivePaused).
+
+    function adaptivePauseKey() {
+        return currentUser() + "_adaptivePausedUntil";
+    }
+
+    function todayDateKey() {
+        const d = new Date();
+        const pad = (n) => String(n).padStart(2, "0");
+        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+    }
+
+    function prettyDateKey(key) {
+        const [y, m, d] = key.split("-").map(Number);
+        return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
+    }
+
+    // The "An adaptive quest is ready!" reminder (id 2) must not fire while paused.
+    // quests.js plans it again for the morning they come back, the next time Home or Quests opens.
+    async function cancelAdaptiveReadyNotification() {
+        const notifier = getLocalNotifications();
+        if (!notifier) return;
+        try {
+            await notifier.cancel({ notifications: [{ id: 2 }] });
+        } catch (error) {
+            console.log("Could not cancel the adaptive reminder:", error);
+        }
+    }
+
+    function initAdaptivePause() {
+        const dateInput = byId("set-adaptive-pause");
+        const pauseBtn = byId("pause-adaptive-btn");
+        const resumeBtn = byId("resume-adaptive-btn");
+        const status = byId("adaptive-pause-status");
+        if (!dateInput || !pauseBtn || !resumeBtn || !status) return;
+
+        function render() {
+            const until = localStorage.getItem(adaptivePauseKey()) || "";
+            const paused = until !== "" && todayDateKey() < until;
+            status.textContent = paused
+                ? "⏸ Adaptive quests are hidden from Home until " + prettyDateKey(until) + "."
+                : "Adaptive quests are showing on Home.";
+            resumeBtn.disabled = !paused;
+            if (paused) dateInput.value = until;
+        }
+
+        pauseBtn.addEventListener("click", async () => {
+            const picked = dateInput.value;
+            if (!picked || picked <= todayDateKey()) {
+                status.textContent = "Pick a date after today.";
+                return;
+            }
+            localStorage.setItem(adaptivePauseKey(), picked);
+            await cancelAdaptiveReadyNotification();
+            render();
+        });
+
+        resumeBtn.addEventListener("click", () => {
+            localStorage.removeItem(adaptivePauseKey());
+            render();
+        });
+
+        render();
+    }
+
+    // =====================
     // BACKUP (export)
     // =====================
     // The backup holds EVERYTHING saved under "<user>_", except the things below.
@@ -379,6 +450,7 @@
     // =====================
 
     initNotificationSettings();
+    initAdaptivePause();
     showLastBackup();
     byId("account-email").textContent = currentUser() || "—";
     byId("settings-version").textContent = typeof APP_VERSION !== "undefined" ? APP_VERSION : "—";

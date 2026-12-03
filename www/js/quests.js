@@ -1171,6 +1171,11 @@ function createQuestElement(quest) {
     info += `⏳ <span class="countdown" data-next-review="${quest.nextReview}">${formatTimeLeft(quest.nextReview)}</span>`;
   }
 
+  if (isQuestPausedFromHome(quest)) {
+    if (info) info += "<br>";
+    info += `⏸ Hidden from Home until ${formatDate(getAdaptivePausedUntil())}`;
+  }
+
   if (isQuestOngoing(quest)) {
     if (info) info += "<br>";
     info += "🟢 Ongoing";
@@ -1687,6 +1692,28 @@ function toggleQuestOngoing(quest) {
   window.dispatchEvent(new CustomEvent("questStateChanged"));
 }
 
+// =====================
+// PAUSE ADAPTIVE QUESTS
+// While paused, adaptive quests stay off the Home page. They still show on the
+// Quests page and can still be completed there. The date is the FIRST day they
+// come back, saved on this device in <user>_adaptivePausedUntil as "YYYY-MM-DD"
+// (the Settings page sets and clears it).
+// =====================
+
+function getAdaptivePausedUntil() {
+  return localStorage.getItem(questUser + "_adaptivePausedUntil") || "";
+}
+
+function isAdaptivePaused() {
+  const until = getAdaptivePausedUntil();
+  // "YYYY-MM-DD" text compares correctly as plain text
+  return until !== "" && getTodayDateKey() < until;
+}
+
+function isQuestPausedFromHome(quest) {
+  return !!quest && !!quest.adaptive && isAdaptivePaused();
+}
+
 function reviveDueQuests() {
   let changed = false;
   for (const quest of quests) {
@@ -2055,7 +2082,9 @@ function getActiveQuests() {
 // =====================
 
 function getTodaysQuests() {
-  return quests.filter((quest) => isQuestScheduledToday(quest));
+  // Paused adaptive quests are left out here, so Home (Current Quest, Upcoming,
+  // Anytime, Focus list) does not show them. The Quests page does not use this.
+  return quests.filter((quest) => isQuestScheduledToday(quest) && !isQuestPausedFromHome(quest));
 }
 
 function isQuestScheduledToday(quest) {
@@ -2345,6 +2374,14 @@ async function scheduleQuestNotification() {
   }
 
 
+  // While adaptive quests are paused, wait until the morning they come back
+  let notifyAt = earliest
+  if (isAdaptivePaused()) {
+    const resume = parseDateKey(getAdaptivePausedUntil())
+    resume.setHours(9, 0, 0, 0)
+    notifyAt = Math.max(earliest, resume.getTime())
+  }
+
   await LocalNotifications.cancel({ notifications: [{ id: 2 }] })
   await LocalNotifications.schedule({
     notifications: [
@@ -2352,7 +2389,7 @@ async function scheduleQuestNotification() {
         title: "Quest",
         body: "An adaptive quest is ready!",
         id: 2,
-        schedule: { at: new Date(earliest) }
+        schedule: { at: new Date(notifyAt) }
       }
     ]
   });
@@ -2730,6 +2767,7 @@ function initializeQuestSystem() {
     renderQuests();
     setupQuestReminders();
     requestReminderReschedule();
+    scheduleQuestNotification();
     console.log("✅ Quest system fully reconciled. quests.length =", quests.length);
   }
 
