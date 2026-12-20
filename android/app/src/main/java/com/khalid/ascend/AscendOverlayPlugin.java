@@ -55,6 +55,21 @@ public class AscendOverlayPlugin extends Plugin {
         call.resolve();
     }
 
+    // The alert screen was closed: stop showing over the lock screen, let the screen sleep again
+    @PluginMethod
+    public void alertClosed(PluginCall call) {
+        if (getActivity() instanceof MainActivity) {
+            final MainActivity activity = (MainActivity) getActivity();
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    activity.clearAlarmFlags();
+                }
+            });
+        }
+        call.resolve();
+    }
+
     @PluginMethod
     public void canExactAlarms(PluginCall call) {
         JSObject result = new JSObject();

@@ -194,6 +194,16 @@ function hideMustDoScreen() {
   document.body.style.overflow = "";
   mustDoShownId = null;
   mustDoShownMode = null;
+  // Tell the phone it can stop showing Ascend over the lock screen (unless the next alert took over)
+  setTimeout(tellPhoneAlertClosed, 300);
+}
+
+function tellPhoneAlertClosed() {
+  if (mustDoShownId !== null) return; // another alert is on screen now
+  if (!isNativeApp()) return;
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.alertClosed !== "function") return;
+  Promise.resolve(plugin.alertClosed()).catch(() => {}); // old app build without it: ignore
 }
 
 function handleMustDoAction(action) {

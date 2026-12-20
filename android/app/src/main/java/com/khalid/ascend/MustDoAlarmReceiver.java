@@ -10,7 +10,8 @@ import android.content.Intent;
 import android.os.Build;
 
 // Runs when a Must do alarm goes off, even if Ascend is closed.
-// Step 1: shows a loud notification. (Step 2 will open Ascend over the lock screen.)
+// Opens Ascend over the lock screen (and wakes the screen). Also shows a loud notification as a backup:
+// if Android blocks the direct start, the notification's full-screen intent or a tap does the same thing.
 public class MustDoAlarmReceiver extends BroadcastReceiver {
     private static final String CHANNEL_ID = "ascend_mustdo_alarm";
 
@@ -45,8 +46,17 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
 
         Intent open = new Intent(context, MainActivity.class);
         open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        open.putExtra("mustDoAlarm", true);
+        open.putExtra("questId", questId == null ? "" : questId);
         PendingIntent content = PendingIntent.getActivity(
                 context, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        // Try to open Ascend right now (allowed because "display over other apps" is on)
+        try {
+            context.startActivity(open);
+        } catch (Exception e) {
+            // blocked: the notification below still comes
+        }
 
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -56,8 +66,9 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
         }
         builder.setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
                 .setContentTitle(title)
-                .setContentText("Open Ascend and start.")
+                .setContentText("Tap to open Ascend and start.")
                 .setContentIntent(content)
+                .setFullScreenIntent(content, true) // lets it open over a locked screen
                 .setAutoCancel(true)
                 .setCategory(Notification.CATEGORY_ALARM);
 
