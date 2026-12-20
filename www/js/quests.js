@@ -835,7 +835,6 @@ const manageSectionList = document.getElementById("manageSectionList");
 const manageCloseBtn = document.getElementById("manageClose");
 const newSectionInput = document.getElementById("newSectionInput");
 const addSectionBtn = document.getElementById("addSectionBtn");
-const bulkSurahBtn = document.getElementById("bulkSurahBtn");
 
 let sectionJustDragged = false;
 
@@ -1174,109 +1173,6 @@ if (newSectionInput) {
     if (e.key === "Enter") submitNewSection();
   });
 }
-
-// =====================
-// BULK ADD: JUZ AMMA SURAH REVIEW QUESTS
-// One adaptive quest per surah. The first few are ready now,
-// the rest unlock a few per day so they don't all arrive at once.
-// =====================
-
-const SURAH_REVIEW_LIST = [
-  [75, "Al-Qiyamah"], [76, "Al-Insan"], [77, "Al-Mursalat"],
-  [78, "An-Naba"], [79, "An-Nazi'at"], [80, "Abasa"], [81, "At-Takwir"],
-  [82, "Al-Infitar"], [83, "Al-Mutaffifin"], [84, "Al-Inshiqaq"], [85, "Al-Buruj"],
-  [86, "At-Tariq"], [87, "Al-A'la"], [88, "Al-Ghashiyah"], [89, "Al-Fajr"],
-  [90, "Al-Balad"], [91, "Ash-Shams"], [92, "Al-Layl"], [93, "Ad-Duha"],
-  [94, "Ash-Sharh"], [95, "At-Tin"], [96, "Al-Alaq"], [97, "Al-Qadr"],
-  [98, "Al-Bayyinah"], [99, "Az-Zalzalah"], [100, "Al-Adiyat"], [101, "Al-Qari'ah"],
-  [102, "At-Takathur"], [103, "Al-Asr"], [104, "Al-Humazah"], [105, "Al-Fil"],
-  [106, "Quraysh"], [107, "Al-Ma'un"], [108, "Al-Kawthar"], [109, "Al-Kafirun"],
-  [110, "An-Nasr"], [111, "Al-Masad"], [112, "Al-Ikhlas"], [113, "Al-Falaq"],
-  [114, "An-Nas"],
-];
-
-function normalizeQuestName(text) {
-  return String(text || "").toLowerCase().replace(/[^a-z0-9]/g, "");
-}
-
-function addSurahReviewQuests() {
-  const perDay = 3;
-  const existing = quests.map((q) => normalizeQuestName(q.name));
-
-  // Skip surahs that already have a quest (matches the name with or without "Al-", "An-" etc.)
-  const toAdd = SURAH_REVIEW_LIST.filter(([num, name]) => {
-    const full = normalizeQuestName(name);
-    const core = normalizeQuestName(name.replace(/^(al|an|ad|ar|as|ash|at|az|adh)-/i, ""));
-    return !existing.some((n) => n.includes(full) || (core.length >= 5 && n.includes(core)));
-  });
-
-  if (toAdd.length === 0) {
-    alert("All the Surah review quests already exist.");
-    return;
-  }
-
-  const ok = confirm(
-    `Add ${toAdd.length} adaptive Surah review quests?\n\n` +
-    `The first ${perDay} are ready now. ${perDay} more unlock each day after that.`,
-  );
-  if (!ok) return;
-
-  let quranSection = sections.find((s) => s.toLowerCase().includes("quran"));
-  if (!quranSection) {
-    quranSection = "Quran";
-    sections.push(quranSection);
-    saveSections();
-  }
-
-  const colors = ["#1a73e8", "#e37400", "#e52592", "#137333", "#9334e6", "#d93025", "#00897b", "#f9ab00"];
-  const now = Date.now();
-
-  toAdd.forEach(([num, name], i) => {
-    const batch = Math.floor(i / perDay);
-    const waiting = batch > 0;
-
-    quests.push({
-      name: `Review Surah ${num}: ${name}`,
-      type: "Faith",
-      difficulty: "Easy",
-      recurring: "none",
-      repeatDays: [],
-      startTime: "",
-      endTime: "",
-      dueDate: "",
-      priority: "Medium",
-      section: quranSection,
-      completed: waiting,
-      status: waiting ? "completed" : "active",
-      skippedToday: false,
-      cancelledToday: false,
-      createdAt: now + i, // every quest needs its own unique createdAt
-      history: {},
-      isPrayer: false,
-      prayerType: null,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      streakEnabled: false,
-      adaptive: true,
-      notes: "",
-      interval: startingGap.Easy,
-      nextReview: waiting ? now + batch * 24 * 60 * 60 * 1000 : null,
-      noTime: false,
-      remindInQuiet: false,
-      repeatEveryDays: 0,
-      nextDue: null,
-    });
-  });
-
-  saveQuests();
-  scheduleQuestNotification();
-
-  currentSection = quranSection;
-  renderSections();
-  renderQuests();
-  closeManageSections();
-}
-
-if (bulkSurahBtn) bulkSurahBtn.onclick = addSurahReviewQuests;
 
 function renderCategories() {
   if (!questCategoryElement) return;
