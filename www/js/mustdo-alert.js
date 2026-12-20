@@ -411,6 +411,7 @@ function computeMustDoAlarms(now) {
           if (rec.startedAt && rec.checkAt > nowMs) waits.push({ t: rec.checkAt, kind: "checkin" });
           if (rec.okUntil > nowMs) waits.push({ t: rec.okUntil, kind: "back" });
           waits.forEach((w) => {
+            if (w.t < start.getTime()) return; // the quest's start was moved later than this: not due yet
             const at = mustDoPushOutOfQuiet(new Date(w.t), settings);
             alarms.push({ ...base, at: at.getTime(), kind: w.kind });
           });

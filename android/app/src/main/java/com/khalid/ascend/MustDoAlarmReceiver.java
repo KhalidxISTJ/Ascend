@@ -7,7 +7,15 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.PixelFormat;
 import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.provider.Settings;
+import android.view.Gravity;
+import android.view.View;
+import android.view.WindowManager;
 
 // Runs when a Must do alarm goes off, even if Ascend is closed.
 // Opens Ascend over the lock screen (and wakes the screen). Also shows a loud notification as a backup:
@@ -51,12 +59,9 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
         PendingIntent content = PendingIntent.getActivity(
                 context, 1, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
 
-        // Try to open Ascend right now (allowed because "display over other apps" is on)
-        try {
-            context.startActivity(open);
-        } catch (Exception e) {
-            // blocked: the notification below still comes
-        }
+        // Open Ascend now. Android only lets a background app do that if it already has a window on
+        // screen, so: wake the screen, show a 1-pixel invisible overlay, then open Ascend.
+        openAscendWithOverlay(context, open);
 
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -74,5 +79,78 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
 
         int id = 900000 + (Math.abs((questId == null ? name : questId).hashCode()) % 90000);
         nm.notify(id, builder.build());
+    }
+
+    private void openAscendWithOverlay(final Context context, final Intent open) {
+        final PendingResult pending = goAsync();
+        final Handler handler = new Handler(Looper.getMainLooper());
+
+        // 1) wake the screen for a while
+        PowerManager.WakeLock wake = null;
+        try {
+            PowerManager pm = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            if (pm != null) {
+                wake = pm.newWakeLock(
+                        PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP,
+                        "ascend:mustdo");
+                wake.acquire(20000);
+            }
+        } catch (Exception e) {
+            wake = null;
+        }
+        final PowerManager.WakeLock wakeLock = wake;
+
+        // 2) a 1-pixel invisible overlay (needs "display over other apps")
+        final WindowManager wm = (WindowManager) context.getSystemService(Context.WINDOW_SERVICE);
+        View dot = null;
+        try {
+            if (wm != null && Settings.canDrawOverlays(context)) {
+                dot = new View(context);
+                int type = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O
+                        ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+                        : WindowManager.LayoutParams.TYPE_PHONE;
+                WindowManager.LayoutParams lp = new WindowManager.LayoutParams(
+                        1, 1, type,
+                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE
+                                | WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+                                | WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+                        PixelFormat.TRANSLUCENT);
+                lp.gravity = Gravity.TOP | Gravity.START;
+                wm.addView(dot, lp);
+            }
+        } catch (Exception e) {
+            dot = null;
+        }
+        final View overlayDot = dot;
+
+        // 3) a moment later (so the overlay counts as visible) open Ascend
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    context.startActivity(open);
+                } catch (Exception e) {
+                    // still blocked: the notification is the backup
+                }
+            }
+        }, 400);
+
+        // 4) clean up: remove the overlay, let the screen lock go, finish the receiver
+        handler.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (overlayDot != null && wm != null) wm.removeView(overlayDot);
+                } catch (Exception e) {
+                    // already gone
+                }
+                try {
+                    if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+                } catch (Exception e) {
+                    // already released
+                }
+                pending.finish();
+            }
+        }, 5000);
     }
 }
