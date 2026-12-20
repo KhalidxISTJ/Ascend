@@ -188,7 +188,18 @@ function showMustDoScreen(quest, mode) {
 }
 
 function hideMustDoScreen() {
-  if (mustDoOverlay) {
+  const wasUp = !!(mustDoOverlay && !mustDoOverlay.hidden);
+  const native = wasUp && isNativeApp() && getOverlayPlugin() && typeof getOverlayPlugin().alertClosing === "function";
+  if (native) {
+    // Tell the phone to cover the page first, then take the alert away a moment later (no page flash)
+    Promise.resolve(getOverlayPlugin().alertClosing()).catch(() => {});
+    setTimeout(() => {
+      if (mustDoShownId === null && mustDoOverlay) {
+        mustDoOverlay.hidden = true;
+        mustDoOverlay.innerHTML = "";
+      }
+    }, 120);
+  } else if (mustDoOverlay) {
     mustDoOverlay.hidden = true;
     mustDoOverlay.innerHTML = "";
   }

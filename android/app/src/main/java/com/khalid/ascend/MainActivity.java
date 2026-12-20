@@ -142,6 +142,11 @@ public class MainActivity extends BridgeActivity {
         }
     }
 
+    // An alert is about to close: cover the page first (only when an alarm opened the app)
+    public void alertClosing() {
+        if (alarmActive) hideWebFor(4000);
+    }
+
     // The alert was closed (a button was tapped). Only does anything when an alarm opened the app.
     //  - phone was locked: back to the lock screen; after unlocking, Ascend is on its Home page
     //  - phone was unlocked (over another app): Ascend goes to the background

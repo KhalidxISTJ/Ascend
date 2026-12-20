@@ -85,6 +85,21 @@ public class AscendOverlayPlugin extends Plugin {
         call.resolve();
     }
 
+    // The alert is about to close: cover the page so nothing flashes (see MainActivity.alertClosing)
+    @PluginMethod
+    public void alertClosing(PluginCall call) {
+        if (getActivity() instanceof MainActivity) {
+            final MainActivity activity = (MainActivity) getActivity();
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    activity.alertClosing();
+                }
+            });
+        }
+        call.resolve();
+    }
+
     @PluginMethod
     public void canExactAlarms(PluginCall call) {
         JSObject result = new JSObject();
