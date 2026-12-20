@@ -2,6 +2,7 @@ package com.khalid.ascend;
 
 import android.content.BroadcastReceiver;
 import android.content.Context;
+import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
@@ -17,6 +18,8 @@ import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
     private BroadcastReceiver screenOffReceiver;
+    private boolean alarmActive = false;      // an alarm opened the app and its alert is still up
+    private boolean alarmWasLocked = false;   // the phone was locked when the alarm fired
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -71,6 +74,12 @@ public class MainActivity extends BridgeActivity {
         }
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
+        // Remember how we were opened, so closing the alert can put things back (see finishAlarm)
+        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        alarmWasLocked = km != null && km.isKeyguardLocked();
+        alarmActive = true;
+        Log.d("AscendMustDo", "alarm opened the app, phone locked: " + alarmWasLocked);
+
         // The alert screen lives on the Home and Quests pages. On any other page, go to Quests.
         if (getBridge() == null) return;
         final WebView web = getBridge().getWebView();
@@ -100,8 +109,29 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    // The alert was closed (a button was tapped). Only does anything when an alarm opened the app.
+    //  - phone was locked: back to the lock screen; after unlocking, Ascend is on its Home page
+    //  - phone was unlocked (over another app): Ascend goes to the background
+    public void finishAlarm() {
+        if (!alarmActive) return;
+        final boolean wasLocked = alarmWasLocked;
+        clearAlarmFlags(); // also sets alarmActive = false
+        if (wasLocked) {
+            if (getBridge() != null && getBridge().getWebView() != null) {
+                String base = getBridge().getAppUrl();
+                if (base == null || base.isEmpty()) base = getBridge().getLocalUrl();
+                if (!base.endsWith("/")) base = base + "/";
+                getBridge().getWebView().loadUrl(base + "index.html");
+            }
+        } else {
+            moveTaskToBack(true);
+        }
+        Log.d("AscendMustDo", "alert closed, phone was locked: " + wasLocked);
+    }
+
     // Back to normal: no more showing over the lock screen, screen may turn off again
     public void clearAlarmFlags() {
+        alarmActive = false;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
             setShowWhenLocked(false);
             setTurnScreenOn(false);
