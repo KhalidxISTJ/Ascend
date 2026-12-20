@@ -27,6 +27,13 @@ function importRoadmap(data) {
 
       notes: skill.notes || "",
 
+      steps: (skill.steps || []).map((step) => ({
+        id: crypto.randomUUID(),
+        title: step.title || "Step",
+        project: step.project || "",
+        done: false,
+      })),
+
       children: (skill.children || []).map(buildSkill),
     };
   }
