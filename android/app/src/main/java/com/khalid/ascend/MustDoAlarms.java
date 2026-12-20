@@ -33,6 +33,7 @@ public class MustDoAlarms {
             intent.putExtra("questId", alarm.optString("questId", ""));
             intent.putExtra("name", alarm.optString("name", "Must do"));
             intent.putExtra("kind", alarm.optString("kind", "start"));
+            intent.putExtra("loud", alarm.optBoolean("loud", false));
         }
         return PendingIntent.getBroadcast(
                 context, index, intent, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);

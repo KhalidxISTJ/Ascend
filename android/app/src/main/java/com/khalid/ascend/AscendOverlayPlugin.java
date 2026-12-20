@@ -100,6 +100,13 @@ public class AscendOverlayPlugin extends Plugin {
         call.resolve();
     }
 
+    // Stops the ringing of the Wake Up alarm
+    @PluginMethod
+    public void stopAlarmSound(PluginCall call) {
+        AlarmSound.stop();
+        call.resolve();
+    }
+
     @PluginMethod
     public void canExactAlarms(PluginCall call) {
         JSObject result = new JSObject();

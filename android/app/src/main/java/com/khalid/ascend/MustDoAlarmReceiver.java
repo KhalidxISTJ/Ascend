@@ -24,6 +24,7 @@ import android.view.WindowManager;
 // if Android blocks the direct start, the notification's full-screen intent or a tap does the same thing.
 public class MustDoAlarmReceiver extends BroadcastReceiver {
     private static final String CHANNEL_ID = "ascend_mustdo_alarm";
+    private static final String LOUD_CHANNEL_ID = "ascend_wake_alarm"; // no notification sound: the alarm sound plays instead
     private static final String TAG = "AscendMustDo";
 
     @Override
@@ -31,6 +32,7 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
         String name = intent.getStringExtra("name");
         String kind = intent.getStringExtra("kind");
         String questId = intent.getStringExtra("questId");
+        boolean loud = intent.getBooleanExtra("loud", false);
         if (name == null || name.isEmpty()) name = "Must do";
         if (kind == null) kind = "start";
         Log.d(TAG, "alarm fired: kind=" + kind + " name=" + name + " sdk=" + Build.VERSION.SDK_INT);
@@ -54,6 +56,17 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
                     CHANNEL_ID, "Must do alarms", NotificationManager.IMPORTANCE_HIGH);
             channel.setDescription("Alarms for Must do quests");
             nm.createNotificationChannel(channel);
+
+            NotificationChannel loudChannel = new NotificationChannel(
+                    LOUD_CHANNEL_ID, "Wake Up alarm", NotificationManager.IMPORTANCE_HIGH);
+            loudChannel.setDescription("The Wake Up alarm (the sound is played by Ascend itself)");
+            loudChannel.setSound(null, null);
+            loudChannel.enableVibration(false);
+            nm.createNotificationChannel(loudChannel);
+        }
+
+        if (loud) {
+            AlarmSound.start(context);
         }
 
         Intent open = new Intent(context, MainActivity.class);
@@ -82,7 +95,7 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
 
         Notification.Builder builder;
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            builder = new Notification.Builder(context, CHANNEL_ID);
+            builder = new Notification.Builder(context, loud ? LOUD_CHANNEL_ID : CHANNEL_ID);
         } else {
             builder = new Notification.Builder(context).setPriority(Notification.PRIORITY_HIGH);
         }

@@ -150,6 +150,10 @@
     const t = computeTimes(fajrMin, sleepQ.completedAt, Date.now(), cfg);
     let changed = false;
 
+    // Wake Up must be a Must do quest that may ring in quiet hours, or the alarm can never go off at 5 AM
+    if (wakeQ.mustDo !== true) { wakeQ.mustDo = true; changed = true; }
+    if (wakeQ.remindInQuiet !== true) { wakeQ.remindInQuiet = true; changed = true; }
+
     const wakeStart = toClock(t.wakeMin);
     // keep the length of the Wake Up quest (for example 1 minute)
     const oldStart = toMinutes(wakeQ.startTime);
@@ -181,6 +185,13 @@
       return result || changed;
     };
   }
+
+  // mustdo-alert.js asks this: should this quest ring like a real alarm?
+  window.isSleepRhythmWakeQuest = function (quest) {
+    if (!quest) return false;
+    const cfg = loadConfig();
+    return !!cfg.enabled && !!cfg.wakeQuestId && String(quest.createdAt) === String(cfg.wakeQuestId);
+  };
 
   function previewForCard() {
     const cfg = loadConfig();

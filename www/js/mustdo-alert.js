@@ -75,7 +75,7 @@ function mustDoIsQuietNow(now, settings) {
 function pickMustDoToShow(now) {
   const settings = getNotifSettings();
   if (!settings.enabled) return null;
-  if (mustDoIsQuietNow(now, settings)) return null;
+  const quiet = mustDoIsQuietNow(now, settings);
 
   const skips = readReminderMap("_reminderSkips");
   const todayKey = getTodayDateKey();
@@ -85,6 +85,7 @@ function pickMustDoToShow(now) {
   const due = quests
     .filter((q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive && !q.isPrayer)
     .filter((q) => !q.completed && !q.cancelledToday && skips[q.createdAt] !== todayKey)
+    .filter((q) => !quiet || q.remindInQuiet) // quiet hours only let through quests set to "remind in quiet hours"
     .filter((q) => !isQuestHidden(q)) // hidden quests never alert until their hide date passes
     .filter((q) => questRunsOnDate(q, now, 0))
     .filter((q) => mustDoStartDate(q, now).getTime() <= nowMs)
@@ -187,8 +188,22 @@ function showMustDoScreen(quest, mode) {
   setTimeout(tellPhoneAlertShown, 50); // lets the phone uncover the page now that the alert is drawn
 }
 
+// The Wake Up alarm rings until he answers the screen (or 5 minutes pass). Needs the newer app build.
+function stopAlarmSound() {
+  if (!isNativeApp()) return;
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.stopAlarmSound !== "function") return;
+  Promise.resolve(plugin.stopAlarmSound()).catch(() => {});
+}
+
+// Should this quest ring like a real alarm? (only the Wake Up quest of the Sleep rhythm)
+function mustDoIsLoud(quest) {
+  return typeof window.isSleepRhythmWakeQuest === "function" && window.isSleepRhythmWakeQuest(quest);
+}
+
 function hideMustDoScreen() {
   const wasUp = !!(mustDoOverlay && !mustDoOverlay.hidden);
+  if (wasUp) stopAlarmSound();
   const native = wasUp && isNativeApp() && getOverlayPlugin() && typeof getOverlayPlugin().alertClosing === "function";
   if (native) {
     // Tell the phone to cover the page first, then take the alert away a moment later (no page flash)
@@ -386,7 +401,8 @@ const MUSTDO_MAX_ALARMS = 60;
 let mustDoAlarmTimer = null;
 
 // If a time falls in quiet hours (or the grace after), move it to the first minute that does not
-function mustDoPushOutOfQuiet(date, settings) {
+function mustDoPushOutOfQuiet(date, settings, quest) {
+  if (quest && quest.remindInQuiet) return new Date(date.getTime()); // allowed to ring in quiet hours
   const d = new Date(date.getTime());
   for (let i = 0; i < 24 * 60 && mustDoIsQuietNow(d, settings); i++) {
     d.setMinutes(d.getMinutes() + 1);
@@ -421,12 +437,13 @@ function computeMustDoAlarms(now) {
       const base = {
         questId: String(quest.createdAt),
         name: quest.name,
+        loud: mustDoIsLoud(quest),
       };
 
       // 1) the quest's own start time
       const start = mustDoStartDate(quest, day);
       if (start.getTime() > nowMs) {
-        const at = mustDoPushOutOfQuiet(start, settings);
+        const at = mustDoPushOutOfQuiet(start, settings, quest);
         alarms.push({ ...base, at: at.getTime(), kind: "start" });
       }
 
@@ -440,7 +457,7 @@ function computeMustDoAlarms(now) {
           if (rec.okUntil > nowMs) waits.push({ t: rec.okUntil, kind: "back" });
           waits.forEach((w) => {
             if (w.t < start.getTime()) return; // the quest's start was moved later than this: not due yet
-            const at = mustDoPushOutOfQuiet(new Date(w.t), settings);
+            const at = mustDoPushOutOfQuiet(new Date(w.t), settings, quest);
             alarms.push({ ...base, at: at.getTime(), kind: w.kind });
           });
         }
