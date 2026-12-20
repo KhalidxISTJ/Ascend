@@ -198,8 +198,6 @@ function stopAlarmSound() {
 
 // Should this quest ring like a real alarm? (only the Wake Up quest of the Sleep rhythm)
 function mustDoIsLoud(quest) {
-  // TEMPORARY test switch: a quest named "Alarm test" rings too (remove after testing the Wake Up alarm)
-  if (quest && /^alarm test/i.test(String(quest.name || "").trim())) return true;
   return typeof window.isSleepRhythmWakeQuest === "function" && window.isSleepRhythmWakeQuest(quest);
 }
 

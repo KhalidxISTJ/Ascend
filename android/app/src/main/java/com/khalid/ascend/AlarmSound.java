@@ -5,8 +5,10 @@ import android.media.AudioAttributes;
 import android.media.MediaPlayer;
 import android.media.RingtoneManager;
 import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.VibrationEffect;
 import android.os.Vibrator;
 import android.util.Log;
 
@@ -49,8 +51,19 @@ public class AlarmSound {
         try {
             vibrator = (Vibrator) app.getSystemService(Context.VIBRATOR_SERVICE);
             if (vibrator != null && vibrator.hasVibrator()) {
-                // wait 0, buzz 800, pause 600, repeat from the start
-                vibrator.vibrate(new long[]{0, 800, 600}, 0);
+                // wait 0, buzz 800, pause 600, repeat from the start.
+                // Marked as an ALARM vibration: without that, Android may skip it.
+                long[] pattern = new long[]{0, 800, 600};
+                AudioAttributes alarmAttrs = new AudioAttributes.Builder()
+                        .setUsage(AudioAttributes.USAGE_ALARM)
+                        .setContentType(AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build();
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                    vibrator.vibrate(VibrationEffect.createWaveform(pattern, 0), alarmAttrs);
+                } else {
+                    vibrator.vibrate(pattern, 0, alarmAttrs);
+                }
+                Log.d(TAG, "vibrating");
             }
         } catch (Exception e) {
             Log.e(TAG, "could not vibrate", e);
