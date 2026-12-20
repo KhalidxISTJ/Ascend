@@ -78,7 +78,7 @@ public class AscendOverlayPlugin extends Plugin {
             activity.runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    activity.revealWeb();
+                    activity.onAlertShown();
                 }
             });
         }

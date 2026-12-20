@@ -23,6 +23,7 @@ public class MainActivity extends BridgeActivity {
     private BroadcastReceiver screenOffReceiver;
     private boolean alarmActive = false;      // an alarm opened the app and its alert is still up
     private boolean alarmWasLocked = false;   // the phone was locked when the alarm fired
+    private boolean alarmAlertShown = false;  // the page told us its alert screen is up
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private final Runnable revealRunnable = new Runnable() {
         @Override
@@ -92,6 +93,7 @@ public class MainActivity extends BridgeActivity {
             alarmWasLocked = km != null && km.isKeyguardLocked();
         }
         alarmActive = true;
+        alarmAlertShown = false;
         Log.d("AscendMustDo", "alarm opened the app, phone locked: " + alarmWasLocked);
 
         // The alert screen lives on the Home and Quests pages. On any other page, go to Quests.
@@ -104,24 +106,32 @@ public class MainActivity extends BridgeActivity {
         final String quests = base + "quests.html";
         if (web == null) return;
         hideWebFor(4000); // plain dark screen (the alert's colour) until the alert is drawn
-        web.post(new Runnable() {
+        // Give the page time to load and show its alert by itself. Only if it has not by then,
+        // ask whether the page has the alert screen at all (Home and Quests do), and if not go to Quests.
+        web.postDelayed(new Runnable() {
             @Override
             public void run() {
-                // Ask the page if it has the alert screen (Home and Quests do). Only go to the
-                // Quests page when it does not, so nothing is reloaded for no reason.
+                if (alarmAlertShown || !alarmActive) return;
                 web.evaluateJavascript(
                         "(typeof checkMustDoAlerts === 'function')",
                         new ValueCallback<String>() {
                             @Override
                             public void onReceiveValue(String value) {
                                 Log.d("AscendMustDo", "page has alert screen: " + value + " | quests url: " + quests);
-                                if (!"true".equals(value)) {
+                                if (!"true".equals(value) && !alarmAlertShown && alarmActive) {
+                                    hideWebFor(4000);
                                     web.loadUrl(quests);
                                 }
                             }
                         });
             }
-        });
+        }, 2500);
+    }
+
+    // The page says its alert screen is on screen: uncover the page
+    public void onAlertShown() {
+        alarmAlertShown = true;
+        revealWeb();
     }
 
     // Cover the page with a plain dark screen (same colour as the alert) so no page flashes by.
