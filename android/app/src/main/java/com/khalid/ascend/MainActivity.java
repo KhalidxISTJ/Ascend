@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
 import android.webkit.WebView;
@@ -58,6 +59,7 @@ public class MainActivity extends BridgeActivity {
     // A Must do alarm started us: wake the screen, show over the lock screen, go to the Quests page
     private void handleAlarmIntent(Intent intent) {
         if (intent == null || !intent.getBooleanExtra("mustDoAlarm", false)) return;
+        Log.d("AscendMustDo", "MainActivity got the alarm intent");
         intent.removeExtra("mustDoAlarm"); // so a screen rotation or restart does not repeat this
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
@@ -84,6 +86,7 @@ public class MainActivity extends BridgeActivity {
                         new ValueCallback<String>() {
                             @Override
                             public void onReceiveValue(String value) {
+                                Log.d("AscendMustDo", "page has alert screen: " + value);
                                 if (!"true".equals(value)) {
                                     web.loadUrl(quests);
                                 }

@@ -9,6 +9,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.PixelFormat;
 import android.os.Build;
+import android.util.Log;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
@@ -22,6 +23,7 @@ import android.view.WindowManager;
 // if Android blocks the direct start, the notification's full-screen intent or a tap does the same thing.
 public class MustDoAlarmReceiver extends BroadcastReceiver {
     private static final String CHANNEL_ID = "ascend_mustdo_alarm";
+    private static final String TAG = "AscendMustDo";
 
     @Override
     public void onReceive(Context context, Intent intent) {
@@ -30,6 +32,7 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
         String questId = intent.getStringExtra("questId");
         if (name == null || name.isEmpty()) name = "Must do";
         if (kind == null) kind = "start";
+        Log.d(TAG, "alarm fired: kind=" + kind + " name=" + name + " sdk=" + Build.VERSION.SDK_INT);
 
         String title;
         if (kind.equals("checkin")) {
@@ -95,7 +98,9 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
                         "ascend:mustdo");
                 wake.acquire(20000);
             }
+            Log.d(TAG, "wake lock acquired: " + (wake != null));
         } catch (Exception e) {
+            Log.e(TAG, "wake lock failed", e);
             wake = null;
         }
         final PowerManager.WakeLock wakeLock = wake;
@@ -117,8 +122,12 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
                         PixelFormat.TRANSLUCENT);
                 lp.gravity = Gravity.TOP | Gravity.START;
                 wm.addView(dot, lp);
+                Log.d(TAG, "overlay dot added");
+            } else {
+                Log.d(TAG, "overlay NOT added: canDrawOverlays=" + Settings.canDrawOverlays(context));
             }
         } catch (Exception e) {
+            Log.e(TAG, "overlay failed", e);
             dot = null;
         }
         final View overlayDot = dot;
@@ -129,8 +138,9 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
             public void run() {
                 try {
                     context.startActivity(open);
+                    Log.d(TAG, "startActivity called (no exception)");
                 } catch (Exception e) {
-                    // still blocked: the notification is the backup
+                    Log.e(TAG, "startActivity blocked", e);
                 }
             }
         }, 400);
