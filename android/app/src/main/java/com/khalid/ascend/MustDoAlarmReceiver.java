@@ -1,5 +1,6 @@
 package com.khalid.ascend;
 
+import android.app.KeyguardManager;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
@@ -64,6 +65,19 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
 
         // Open Ascend now. Android only lets a background app do that if it already has a window on
         // screen, so: wake the screen, show a 1-pixel invisible overlay, then open Ascend.
+        // Was the phone locked / screen off BEFORE we wake it? (checked here, before the wake lock)
+        boolean lockedNow = false;
+        try {
+            KeyguardManager km = (KeyguardManager) context.getSystemService(Context.KEYGUARD_SERVICE);
+            PowerManager pm0 = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+            boolean locked = km != null && km.isKeyguardLocked();
+            boolean screenOff = pm0 != null && !pm0.isInteractive();
+            lockedNow = locked || screenOff;
+            Log.d(TAG, "before waking: keyguard locked=" + locked + ", screen off=" + screenOff);
+        } catch (Exception e) {
+            Log.e(TAG, "lock check failed", e);
+        }
+        open.putExtra("wasLocked", lockedNow);
         openAscendWithOverlay(context, open);
 
         Notification.Builder builder;
