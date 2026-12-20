@@ -6,7 +6,10 @@ import android.app.KeyguardManager;
 import android.content.Intent;
 import android.content.IntentFilter;
 import android.os.Build;
+import android.graphics.Color;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 import android.view.WindowManager;
 import android.webkit.ValueCallback;
@@ -20,6 +23,13 @@ public class MainActivity extends BridgeActivity {
     private BroadcastReceiver screenOffReceiver;
     private boolean alarmActive = false;      // an alarm opened the app and its alert is still up
     private boolean alarmWasLocked = false;   // the phone was locked when the alarm fired
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
+    private final Runnable revealRunnable = new Runnable() {
+        @Override
+        public void run() {
+            revealWeb();
+        }
+    };
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -75,8 +85,12 @@ public class MainActivity extends BridgeActivity {
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         // Remember how we were opened, so closing the alert can put things back (see finishAlarm)
-        KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
-        alarmWasLocked = km != null && km.isKeyguardLocked();
+        if (intent.hasExtra("wasLocked")) {
+            alarmWasLocked = intent.getBooleanExtra("wasLocked", false); // measured by the alarm before waking the screen
+        } else {
+            KeyguardManager km = (KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+            alarmWasLocked = km != null && km.isKeyguardLocked();
+        }
         alarmActive = true;
         Log.d("AscendMustDo", "alarm opened the app, phone locked: " + alarmWasLocked);
 
@@ -89,6 +103,7 @@ public class MainActivity extends BridgeActivity {
         if (!base.endsWith("/")) base = base + "/";
         final String quests = base + "quests.html";
         if (web == null) return;
+        hideWebFor(4000); // plain dark screen (the alert's colour) until the alert is drawn
         web.post(new Runnable() {
             @Override
             public void run() {
@@ -109,6 +124,24 @@ public class MainActivity extends BridgeActivity {
         });
     }
 
+    // Cover the page with a plain dark screen (same colour as the alert) so no page flashes by.
+    // It is uncovered when the alert says it is on screen, or after `maxMs` at the latest.
+    private void hideWebFor(long maxMs) {
+        if (getBridge() == null || getBridge().getWebView() == null) return;
+        getWindow().getDecorView().setBackgroundColor(Color.parseColor("#0a0e1a"));
+        getBridge().getWebView().setAlpha(0f);
+        uiHandler.removeCallbacks(revealRunnable);
+        uiHandler.postDelayed(revealRunnable, maxMs);
+    }
+
+    // Show the page again
+    public void revealWeb() {
+        uiHandler.removeCallbacks(revealRunnable);
+        if (getBridge() != null && getBridge().getWebView() != null) {
+            getBridge().getWebView().setAlpha(1f);
+        }
+    }
+
     // The alert was closed (a button was tapped). Only does anything when an alarm opened the app.
     //  - phone was locked: back to the lock screen; after unlocking, Ascend is on its Home page
     //  - phone was unlocked (over another app): Ascend goes to the background
@@ -116,6 +149,7 @@ public class MainActivity extends BridgeActivity {
         if (!alarmActive) return;
         final boolean wasLocked = alarmWasLocked;
         clearAlarmFlags(); // also sets alarmActive = false
+        hideWebFor(wasLocked ? 2500 : 800); // no page flash while the screen goes back to the lock screen / other app
         if (wasLocked) {
             if (getBridge() != null && getBridge().getWebView() != null) {
                 String base = getBridge().getAppUrl();

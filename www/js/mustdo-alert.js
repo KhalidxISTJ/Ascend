@@ -184,6 +184,7 @@ function showMustDoScreen(quest, mode) {
   document.body.style.overflow = "hidden";
   mustDoShownId = quest.createdAt;
   mustDoShownMode = mode;
+  setTimeout(tellPhoneAlertShown, 50); // lets the phone uncover the page now that the alert is drawn
 }
 
 function hideMustDoScreen() {
@@ -196,6 +197,13 @@ function hideMustDoScreen() {
   mustDoShownMode = null;
   // Tell the phone it can stop showing Ascend over the lock screen (unless the next alert took over)
   setTimeout(tellPhoneAlertClosed, 300);
+}
+
+function tellPhoneAlertShown() {
+  if (!isNativeApp()) return;
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.alertShown !== "function") return;
+  Promise.resolve(plugin.alertShown()).catch(() => {}); // old app build without it: ignore
 }
 
 function tellPhoneAlertClosed() {

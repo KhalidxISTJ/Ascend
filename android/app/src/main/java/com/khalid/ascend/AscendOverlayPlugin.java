@@ -70,6 +70,21 @@ public class AscendOverlayPlugin extends Plugin {
         call.resolve();
     }
 
+    // The alert is on screen: uncover the page (see MainActivity.hideWebFor)
+    @PluginMethod
+    public void alertShown(PluginCall call) {
+        if (getActivity() instanceof MainActivity) {
+            final MainActivity activity = (MainActivity) getActivity();
+            activity.runOnUiThread(new Runnable() {
+                @Override
+                public void run() {
+                    activity.revealWeb();
+                }
+            });
+        }
+        call.resolve();
+    }
+
     @PluginMethod
     public void canExactAlarms(PluginCall call) {
         JSObject result = new JSObject();
