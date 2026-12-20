@@ -47,6 +47,7 @@ const SYNC_FEATURES = {
     library: 'ascendLibrary',
     lastResetDate: 'lastResetDate',
     motivation: 'motivationEntries',
+    journal: 'journalEntries',
 };
 
 function getPrefix() {
