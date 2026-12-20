@@ -88,8 +88,20 @@ if (savedSkillTree) {
   skillTree = JSON.parse(savedSkillTree);
 }
 
+// The page itself saves the tree while it loads. Those saves must NOT tell the cloud
+// "this is newer", or an out-of-date device could overwrite the newer Roadmap.
+let skillTreeSyncReady = false;
+setTimeout(() => { skillTreeSyncReady = true; }, 2000);
+
 function saveSkillTree() {
-  localStorage.setItem(skillUser + "_skillTree", JSON.stringify(skillTree));
+  const json = JSON.stringify(skillTree);
+  const changed = json !== localStorage.getItem(skillUser + "_skillTree");
+  localStorage.setItem(skillUser + "_skillTree", json);
+  // A real change after loading: tell the cloud, so the Roadmap shows up on the other devices too
+  if (changed && skillTreeSyncReady) {
+    localStorage.setItem(skillUser + "_skillTree_modifiedAt", String(Date.now()));
+    if (typeof syncPush === "function") syncPush();
+  }
 }
 
 function initializeSkillProgression(nodes) {
