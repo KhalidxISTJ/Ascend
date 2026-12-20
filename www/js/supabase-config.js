@@ -48,6 +48,7 @@ const SYNC_FEATURES = {
     lastResetDate: 'lastResetDate',
     motivation: 'motivationEntries',
     journal: 'journalEntries',
+    sleepRhythm: 'sleepRhythm',
 };
 
 function getPrefix() {

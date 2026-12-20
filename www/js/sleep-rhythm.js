@@ -1,0 +1,349 @@
+// =====================================================
+// SLEEP RHYTHM
+// Wake Up follows Fajr, and Sleep (bedtime) follows Wake Up.
+//   - Wake window: between (Fajr - earlyMin) and (Fajr - lateMin).
+//   - Planned wake = the middle of that window. Planned bedtime = planned wake - hours.
+//   - When you complete Sleep at a real time, tomorrow's Wake Up becomes that time + hours,
+//     kept inside the window (so Fajr always wins if you go to bed very late).
+// The times are written into the two quests' normal startTime, so Home, reminders and
+// the Quests page work unchanged. It does nothing until it is turned on in the
+// "Sleep rhythm" card on the Quests page.
+// =====================================================
+(function () {
+  const DAY = 1440;
+  const DEFAULTS = { enabled: false, sleepQuestId: null, wakeQuestId: null, hours: 7, earlyMin: 60, lateMin: 30 };
+
+  // ---------- pure helpers (also used by the tests) ----------
+  function wrap(minutes) {
+    return ((Math.round(minutes) % DAY) + DAY) % DAY;
+  }
+
+  function toClock(minutes) {
+    const m = wrap(minutes);
+    return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+  }
+
+  function toMinutes(text) {
+    if (typeof text !== "string" || !/^\d{1,2}:\d{2}$/.test(text)) return null;
+    const [h, m] = text.split(":").map(Number);
+    if (h > 23 || m > 59) return null;
+    return h * 60 + m;
+  }
+
+  function cleanConfig(raw) {
+    const cfg = { ...DEFAULTS, ...(raw && typeof raw === "object" ? raw : {}) };
+    cfg.hours = Math.min(10, Math.max(4, Number(cfg.hours) || DEFAULTS.hours));
+    cfg.earlyMin = Math.round(Number(cfg.earlyMin));
+    cfg.lateMin = Math.round(Number(cfg.lateMin));
+    if (!Number.isFinite(cfg.earlyMin) || !Number.isFinite(cfg.lateMin) || cfg.lateMin < 0 || cfg.earlyMin < cfg.lateMin) {
+      cfg.earlyMin = DEFAULTS.earlyMin;
+      cfg.lateMin = DEFAULTS.lateMin;
+    }
+    return cfg;
+  }
+
+  function plannedWakeMin(fajrMin, cfg) {
+    return Math.round(fajrMin - (cfg.earlyMin + cfg.lateMin) / 2);
+  }
+
+  // The planned bedtime as a clock minute (wraps to the evening before)
+  function plannedBedMin(fajrMin, cfg) {
+    return wrap(plannedWakeMin(fajrMin, cfg) - cfg.hours * 60);
+  }
+
+  // Only evening and night bedtimes count (3 PM to 6 AM). A daytime nap is ignored.
+  function isNightTime(ms) {
+    const h = new Date(ms).getHours();
+    return h >= 15 || h < 6;
+  }
+
+  // Midnight at the start of the morning you wake up after going to bed at bedMs
+  function wakeDayStart(bedMs) {
+    const d = new Date(bedMs);
+    const start = new Date(d.getFullYear(), d.getMonth(), d.getDate());
+    if (d.getHours() >= 12) start.setDate(start.getDate() + 1);
+    return start.getTime();
+  }
+
+  // Going to bed at bedMs: when is the wake up? { wakeMin, wakeMs, wantedMin }
+  function wakeFromBed(bedMs, fajrMin, cfg) {
+    const dayStart = wakeDayStart(bedMs);
+    const wantedMin = (bedMs + cfg.hours * 3600000 - dayStart) / 60000;
+    const lo = fajrMin - cfg.earlyMin;
+    const hi = fajrMin - cfg.lateMin;
+    const wakeMin = Math.round(Math.min(hi, Math.max(lo, wantedMin)));
+    return { wakeMin, wakeMs: dayStart + wakeMin * 60000, wantedMin };
+  }
+
+  // The text on the Sleep quest: how much sleep you would get if you go to bed now
+  function previewText(nowMs, fajrMin, cfg, fmt) {
+    const show = fmt || ((c) => c);
+    if (isNightTime(nowMs)) {
+      const r = wakeFromBed(nowMs, fajrMin, cfg);
+      const mins = Math.max(0, Math.round((r.wakeMs - nowMs) / 60000));
+      const text = `😴 Sleep now: ${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m until ${show(toClock(r.wakeMin))}`;
+      return mins < 360 ? text + " ⚠️ under 6 hours" : text;
+    }
+    return `😴 Planned: bed ${show(toClock(plannedBedMin(fajrMin, cfg)))}, wake ${show(toClock(plannedWakeMin(fajrMin, cfg)))} (${cfg.hours}h)`;
+  }
+
+  // Works out the two quest times. Returns { wakeMin, bedMin, usedBedtime }
+  function computeTimes(fajrMin, sleepCompletedAt, nowMs, cfg) {
+    let wakeMin = plannedWakeMin(fajrMin, cfg);
+    let usedBedtime = false;
+    if (typeof sleepCompletedAt === "number" && isNightTime(sleepCompletedAt) && sleepCompletedAt <= nowMs) {
+      const r = wakeFromBed(sleepCompletedAt, fajrMin, cfg);
+      // The real bedtime only counts until half an hour after that wake up
+      if (nowMs < r.wakeMs + 30 * 60000 && nowMs - sleepCompletedAt < 24 * 3600000) {
+        wakeMin = r.wakeMin;
+        usedBedtime = true;
+      }
+    }
+    return { wakeMin, bedMin: plannedBedMin(fajrMin, cfg), usedBedtime };
+  }
+
+  const core = { wrap, toClock, toMinutes, cleanConfig, plannedWakeMin, plannedBedMin, isNightTime, wakeFromBed, previewText, computeTimes };
+  if (typeof module !== "undefined" && module.exports) module.exports = core;
+  if (typeof window === "undefined" || typeof document === "undefined") return;
+  window.SleepRhythmCore = core;
+
+  // ---------- storage ----------
+  const user = localStorage.getItem("currentUserEmail");
+  const KEY = user + "_sleepRhythm";
+
+  function loadConfig() {
+    try {
+      return cleanConfig(JSON.parse(localStorage.getItem(KEY)));
+    } catch (e) {
+      return cleanConfig(null);
+    }
+  }
+
+  function saveConfig(cfg) {
+    try {
+      localStorage.setItem(KEY, JSON.stringify(cfg));
+      localStorage.setItem(KEY + "_modifiedAt", Date.now());
+    } catch (e) { }
+    if (typeof syncPush === "function") syncPush();
+  }
+
+  // ---------- applying it to the quests ----------
+  function findQuests(cfg) {
+    if (typeof quests === "undefined" || !Array.isArray(quests)) return null;
+    const sleepQ = quests.find((q) => String(q.createdAt) === String(cfg.sleepQuestId));
+    const wakeQ = quests.find((q) => String(q.createdAt) === String(cfg.wakeQuestId));
+    const fajrQ = quests.find((q) => q.isPrayer && q.prayerType === "Fajr");
+    if (!sleepQ || !wakeQ || !fajrQ || sleepQ === wakeQ) return null;
+    const fajrMin = toMinutes(fajrQ.startTime);
+    if (fajrMin === null) return null;
+    return { sleepQ, wakeQ, fajrQ, fajrMin };
+  }
+
+  // Writes the times into the Sleep and Wake Up quests. Returns true if it changed anything.
+  function applySleepRhythm() {
+    const cfg = loadConfig();
+    if (!cfg.enabled || !cfg.sleepQuestId || !cfg.wakeQuestId) return false;
+    const found = findQuests(cfg);
+    if (!found) return false;
+    const { sleepQ, wakeQ, fajrMin } = found;
+
+    const t = computeTimes(fajrMin, sleepQ.completedAt, Date.now(), cfg);
+    let changed = false;
+
+    const wakeStart = toClock(t.wakeMin);
+    // keep the length of the Wake Up quest (for example 1 minute)
+    const oldStart = toMinutes(wakeQ.startTime);
+    const oldEnd = toMinutes(wakeQ.endTime);
+    const length = oldStart !== null && oldEnd !== null && oldEnd > oldStart && oldEnd - oldStart <= 60 ? oldEnd - oldStart : 0;
+    const wakeEnd = length > 0 ? toClock(t.wakeMin + length) : "";
+    if (wakeQ.startTime !== wakeStart) { wakeQ.startTime = wakeStart; changed = true; }
+    if ((wakeQ.endTime || "") !== wakeEnd) { wakeQ.endTime = wakeEnd; changed = true; }
+
+    // Sleep only has a bedtime. It never needs an end time, so nothing crosses midnight.
+    const bedStart = toClock(t.bedMin);
+    if (sleepQ.startTime !== bedStart) { sleepQ.startTime = bedStart; changed = true; }
+    if ((sleepQ.endTime || "") !== "") { sleepQ.endTime = ""; changed = true; }
+
+    if (changed) {
+      if (typeof saveQuests === "function") saveQuests();
+      if (typeof renderQuests === "function") renderQuests();
+    }
+    return changed;
+  }
+
+  // ---------- hook it into the page (without editing quests.js) ----------
+  if (typeof resolveChainedQuests === "function") {
+    const originalResolve = resolveChainedQuests;
+    window.resolveChainedQuests = function () {
+      const result = originalResolve.apply(this, arguments);
+      let changed = false;
+      try { changed = applySleepRhythm(); } catch (e) { console.error("Sleep rhythm:", e); }
+      return result || changed;
+    };
+  }
+
+  function previewForCard() {
+    const cfg = loadConfig();
+    if (!cfg.enabled) return "";
+    const found = findQuests(cfg);
+    if (!found) return "";
+    const fmt = typeof formatTime === "function" ? formatTime : (c) => c;
+    return previewText(Date.now(), found.fajrMin, cfg, fmt);
+  }
+
+  function refreshPreviews() {
+    const text = previewForCard();
+    document.querySelectorAll("[data-sleep-preview]").forEach((el) => { el.textContent = text; el.hidden = !text; });
+  }
+
+  if (typeof createQuestElement === "function") {
+    const originalCreate = createQuestElement;
+    window.createQuestElement = function (quest) {
+      const li = originalCreate.apply(this, arguments);
+      try {
+        const cfg = loadConfig();
+        if (li && cfg.enabled && String(quest.createdAt) === String(cfg.sleepQuestId)) {
+          const line = document.createElement("div");
+          line.className = "quest-time";
+          line.setAttribute("data-sleep-preview", "1");
+          line.textContent = previewForCard();
+          line.hidden = !line.textContent;
+          li.appendChild(line);
+        }
+      } catch (e) { }
+      return li;
+    };
+  }
+
+  // ---------- the settings card (Quests page only) ----------
+  function buildCard() {
+    if (!document.body || document.body.getAttribute("data-page") !== "quests") return;
+    const heading = document.querySelector("main h2");
+    if (!heading || document.getElementById("sleepRhythmCard")) return;
+
+    const style = document.createElement("style");
+    style.textContent = `
+      #sleepRhythmCard{margin:12px 0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+      #sleepRhythmCard summary{cursor:pointer;font-weight:600}
+      #sleepRhythmCard label{display:block;margin-top:10px;font-size:.9rem}
+      #sleepRhythmCard select,#sleepRhythmCard input[type=number]{width:100%;margin-top:4px;padding:8px;border-radius:8px;box-sizing:border-box}
+      #sleepRhythmCard .sr-row{display:flex;gap:10px}
+      #sleepRhythmCard .sr-row>label{flex:1}
+      #sleepRhythmCard button{margin-top:12px;padding:8px 16px;border-radius:8px;cursor:pointer}
+      #sleepRhythmCard .sr-info{margin-top:10px;font-size:.85rem;opacity:.85;white-space:pre-line}
+      #sleepRhythmCard .sr-err{color:#ff8a80}`;
+    document.head.appendChild(style);
+
+    const card = document.createElement("details");
+    card.id = "sleepRhythmCard";
+    card.innerHTML = `
+      <summary>😴 Sleep rhythm</summary>
+      <label><input type="checkbox" id="srEnabled"> Turn on</label>
+      <label>Sleep quest <select id="srSleep"></select></label>
+      <label>Wake Up quest <select id="srWake"></select></label>
+      <div class="sr-row">
+        <label>Hours of sleep <input type="number" id="srHours" min="4" max="10" step="0.5"></label>
+        <label>Earliest wake (min before Fajr) <input type="number" id="srEarly" min="1" max="240" step="1"></label>
+        <label>Latest wake (min before Fajr) <input type="number" id="srLate" min="0" max="239" step="1"></label>
+      </div>
+      <div class="sr-err" id="srErr" hidden></div>
+      <button type="button" id="srSave">Save</button>
+      <div class="sr-info" id="srInfo"></div>`;
+    heading.insertAdjacentElement("afterend", card);
+
+    const $ = (id) => document.getElementById(id);
+
+    function fillSelects(cfg) {
+      const list = Array.isArray(quests) ? quests : [];
+      [["srSleep", cfg.sleepQuestId, /^sleep$/i], ["srWake", cfg.wakeQuestId, /^wake\s*up$/i]].forEach(([id, current, guess]) => {
+        const select = $(id);
+        select.innerHTML = "";
+        const none = document.createElement("option");
+        none.value = "";
+        none.textContent = "Pick a quest";
+        select.appendChild(none);
+        list.filter((q) => !q.isPrayer).forEach((q) => {
+          const o = document.createElement("option");
+          o.value = String(q.createdAt);
+          o.textContent = q.name.length > 45 ? q.name.slice(0, 45) + "…" : q.name;
+          select.appendChild(o);
+        });
+        let pick = current && list.some((q) => String(q.createdAt) === String(current)) ? String(current) : "";
+        if (!pick) {
+          const g = list.find((q) => guess.test(q.name.trim()));
+          if (g) pick = String(g.createdAt);
+        }
+        select.value = pick;
+      });
+    }
+
+    function showInfo() {
+      const cfg = loadConfig();
+      const found = findQuests(cfg);
+      const fmt = typeof formatTime === "function" ? formatTime : (c) => c;
+      if (!found) {
+        $("srInfo").textContent = "Pick both quests, turn it on and save. It also needs your Fajr quest to have a time.";
+        return;
+      }
+      const wake = plannedWakeMin(found.fajrMin, cfg);
+      $("srInfo").textContent =
+        `Fajr ${fmt(toClock(found.fajrMin))}\n` +
+        `Wake window ${fmt(toClock(found.fajrMin - cfg.earlyMin))} to ${fmt(toClock(found.fajrMin - cfg.lateMin))}\n` +
+        `Planned wake ${fmt(toClock(wake))}, planned bedtime ${fmt(toClock(plannedBedMin(found.fajrMin, cfg)))}`;
+    }
+
+    function load() {
+      const cfg = loadConfig();
+      $("srEnabled").checked = cfg.enabled;
+      $("srHours").value = cfg.hours;
+      $("srEarly").value = cfg.earlyMin;
+      $("srLate").value = cfg.lateMin;
+      fillSelects(cfg);
+      showInfo();
+    }
+
+    $("srSave").onclick = function () {
+      const err = $("srErr");
+      err.hidden = true;
+      const early = Number($("srEarly").value);
+      const late = Number($("srLate").value);
+      const hours = Number($("srHours").value);
+      let problem = "";
+      if ($("srEnabled").checked && (!$("srSleep").value || !$("srWake").value)) problem = "Pick both the Sleep quest and the Wake Up quest.";
+      else if ($("srSleep").value && $("srSleep").value === $("srWake").value) problem = "Sleep and Wake Up must be two different quests.";
+      else if (!Number.isInteger(early) || !Number.isInteger(late) || late < 0 || early < late) problem = "Earliest must be a whole number of minutes, not smaller than the latest.";
+      else if (!(hours >= 4 && hours <= 10)) problem = "Hours of sleep must be between 4 and 10.";
+      if (problem) { err.textContent = problem; err.hidden = false; return; }
+      saveConfig(cleanConfig({
+        enabled: $("srEnabled").checked,
+        sleepQuestId: $("srSleep").value || null,
+        wakeQuestId: $("srWake").value || null,
+        hours, earlyMin: early, lateMin: late,
+      }));
+      applySleepRhythm();
+      showInfo();
+      refreshPreviews();
+      if (typeof renderQuests === "function") renderQuests();
+    };
+
+    card.addEventListener("toggle", () => { if (card.open) load(); });
+    load();
+  }
+
+  function start() {
+    buildCard();
+    try { applySleepRhythm(); } catch (e) { console.error("Sleep rhythm:", e); }
+    refreshPreviews();
+  }
+
+  if (document.readyState === "loading") {
+    document.addEventListener("DOMContentLoaded", () => setTimeout(start, 600));
+  } else {
+    setTimeout(start, 600);
+  }
+  setInterval(refreshPreviews, 30000);
+  setInterval(() => { try { applySleepRhythm(); } catch (e) { } }, 5 * 60000);
+  window.addEventListener("dataPulled", () => setTimeout(start, 300));
+  window.addEventListener("questStateChanged", () => setTimeout(() => { try { applySleepRhythm(); } catch (e) { } refreshPreviews(); }, 100));
+  document.addEventListener("visibilitychange", () => { if (!document.hidden) start(); });
+})();
