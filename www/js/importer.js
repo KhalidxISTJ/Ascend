@@ -40,7 +40,17 @@ function importRoadmap(data) {
 
   const rootSkill = buildSkill(data);
 
-  skillTree.push(rootSkill);
+  // Add under the skill that is currently selected (for example Craft).
+  // With nothing selected, or the top "My Roadmap" node, it goes at the top.
+  const target =
+    typeof currentSkill !== "undefined" &&
+    currentSkill &&
+    currentSkill.id !== "root" &&
+    Array.isArray(currentSkill.children)
+      ? currentSkill.children
+      : skillTree;
+
+  target.push(rootSkill);
 
   saveSkillTree();
 
