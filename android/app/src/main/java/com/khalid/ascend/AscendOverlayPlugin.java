@@ -55,7 +55,7 @@ public class AscendOverlayPlugin extends Plugin {
         call.resolve();
     }
 
-    // The alert screen was closed: stop showing over the lock screen, let the screen sleep again
+    // The alert screen was closed: go back to the lock screen / the app he was in (only if an alarm opened Ascend)
     @PluginMethod
     public void alertClosed(PluginCall call) {
         if (getActivity() instanceof MainActivity) {
@@ -63,7 +63,7 @@ public class AscendOverlayPlugin extends Plugin {
             activity.runOnUiThread(new Runnable() {
                 @Override
                 public void run() {
-                    activity.clearAlarmFlags();
+                    activity.finishAlarm();
                 }
             });
         }

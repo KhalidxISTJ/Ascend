@@ -143,7 +143,7 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
                     Log.e(TAG, "startActivity blocked", e);
                 }
             }
-        }, 400);
+        }, 250);
 
         // 4) clean up: remove the overlay, let the screen lock go, finish the receiver
         handler.postDelayed(new Runnable() {

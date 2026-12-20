@@ -267,7 +267,16 @@ setInterval(checkMustDoAlerts, MUSTDO_TICK_MS);
 document.addEventListener("visibilitychange", () => {
   if (!document.hidden) checkMustDoAlerts();
 });
-window.addEventListener("load", () => setTimeout(checkMustDoAlerts, 1500));
+// Check as early as possible so an alarm opens straight onto the alert (no waiting for the full page load)
+document.addEventListener("DOMContentLoaded", () => {
+  checkMustDoAlerts();
+  setTimeout(checkMustDoAlerts, 250);
+  setTimeout(checkMustDoAlerts, 700);
+});
+window.addEventListener("load", () => {
+  checkMustDoAlerts();
+  setTimeout(checkMustDoAlerts, 1500);
+});
 
 // =====================================================
 // "DISPLAY OVER OTHER APPS" PERMISSION (Android app only)

@@ -74,7 +74,11 @@ public class MainActivity extends BridgeActivity {
         // The alert screen lives on the Home and Quests pages. On any other page, go to Quests.
         if (getBridge() == null) return;
         final WebView web = getBridge().getWebView();
-        final String quests = getBridge().getLocalUrl() + "/quests.html";
+        // The app's own start address (your hosted site's /www/ folder), so the page is found
+        String base = getBridge().getAppUrl();
+        if (base == null || base.isEmpty()) base = getBridge().getLocalUrl();
+        if (!base.endsWith("/")) base = base + "/";
+        final String quests = base + "quests.html";
         if (web == null) return;
         web.post(new Runnable() {
             @Override
@@ -86,7 +90,7 @@ public class MainActivity extends BridgeActivity {
                         new ValueCallback<String>() {
                             @Override
                             public void onReceiveValue(String value) {
-                                Log.d("AscendMustDo", "page has alert screen: " + value);
+                                Log.d("AscendMustDo", "page has alert screen: " + value + " | quests url: " + quests);
                                 if (!"true".equals(value)) {
                                     web.loadUrl(quests);
                                 }
