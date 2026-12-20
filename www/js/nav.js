@@ -1,445 +1,182 @@
-// =====================================================
-// MUST DO ALERT SCREEN
-// A full-screen screen that shows when a Must do quest is due.
-// Buttons: Start now, Snooze (5 minutes, 3 times per quest per day). No Skip.
-// 5 minutes after Start now it asks "Still doing it?" (No or no answer = alert again).
-// Needs quests.js to be loaded first (uses quests, saveQuests, getNotifSettings...).
-// =====================================================
-
-const MUSTDO_SNOOZE_MINUTES = 5;
-const MUSTDO_MAX_SNOOZES = 3;
-const MUSTDO_CHECKIN_MINUTES = 5;
-const MUSTDO_DEFAULT_GRACE_MINUTES = 15; // wait this long after quiet hours end
-const MUSTDO_TICK_MS = 5000;
-
-let mustDoOverlay = null;
-let mustDoShownId = null; // createdAt of the quest on screen
-let mustDoShownMode = null; // "alert" or "checkin"
-
-// ---- state (one small record per quest, reset every new day) ----
-
-function mustDoNow() {
-    return new Date();
-}
-
-function readMustDoState() {
-    const map = readReminderMap("_mustDoState");
-    const today = getTodayDateKey();
-    Object.keys(map).forEach((id) => {
-        if (map[id].date !== today) delete map[id];
-    });
-    return map;
-}
-
-function getMustDoRecord(map, quest) {
-    if (!map[quest.createdAt]) {
-        map[quest.createdAt] = {
-            date: getTodayDateKey(),
-            snoozes: 0,
-            snoozedUntil: 0,
-            startedAt: 0,
-            checkAt: 0,
-            okUntil: 0,
-        };
+(function () {
+    let sideBar, sideBarOverlay, hamburgerNav, logoutBtn, version, updatePanel, closeUpdatePanel, updateBack, updateList;
+    // On index.html, index.js already declares `user` with `let` (a real global,
+    // not scoped to this function). On pages without index.js, nothing has
+    // declared it yet. This avoids a conflict either way.
+    if (typeof user === "undefined") {
+        user = localStorage.getItem("currentUserEmail");
     }
-    return map[quest.createdAt];
-}
 
-function writeMustDoState(map) {
-    writeReminderMap("_mustDoState", map);
-}
+    const navigation = document.getElementById("nav-placeholder")
 
-// ---- when is a quest allowed to alert? ----
+    fetch("nav.html")
+        .then(response => response.text())
+        .then(text => {
+            navigation.innerHTML = text;
+            const page = document.body.dataset.page;
+            const links = document.querySelectorAll(".nav-link")
+            let href;
+            if (page === "home") {
+                href = "index.html"
+            } else {
+                href = page + ".html"
+            }
+            links.forEach(link => {
+                const linkHref = link.getAttribute("href")
+                link.classList.toggle("active", linkHref === href)
+            })
+            document.dispatchEvent(new Event("navLoaded"));
+        })
 
-function mustDoStartDate(quest, now) {
-    const [hh, mm] = quest.startTime.split(":").map(Number);
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
-}
+    function openSideBar() {
+        sideBar.classList.add("open");
+        sideBarOverlay.classList.add("open");
+    }
 
-function mustDoEndDate(quest, now) {
-    const [hh, mm] = quest.endTime.split(":").map(Number);
-    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
-}
+    function closeSideBar() {
+        sideBar.classList.remove("open");
+        sideBarOverlay.classList.remove("open");
+    }
 
-// Quiet hours, plus a grace period after they end (so wake alarms can ring first)
-function mustDoIsQuietNow(now, settings) {
-    if (isInQuietHours(now, settings)) return true;
-    const grace = Number.isFinite(Number(settings.mustDoGraceMinutes))
-        ? Number(settings.mustDoGraceMinutes)
-        : MUSTDO_DEFAULT_GRACE_MINUTES;
-    if (grace <= 0) return false;
-    return isInQuietHours(new Date(now.getTime() - grace * 60000), settings);
-}
+    async function logout(event) {
+        await supabaseClient.auth.signOut();
+        localStorage.removeItem("username");
+        localStorage.removeItem("currentUserEmail");
+        localStorage.removeItem("currentUserId");
+        window.location.href = "splash.html";
+    }
 
-// Decide what to show right now: { quest, mode } or null
-function pickMustDoToShow(now) {
-    const settings = getNotifSettings();
-    if (!settings.enabled) return null;
-    if (mustDoIsQuietNow(now, settings)) return null;
+    // =====================
+    // WHAT'S NEW PANEL
+    // The updates live in js/version.js (ASCEND_VERSION.updates, newest first).
+    // That file is loaded the first time the panel opens, so pages don't need
+    // their own <script> tag for it.
+    // =====================
 
-    const skips = readReminderMap("_reminderSkips");
-    const todayKey = getTodayDateKey();
-    const map = readMustDoState();
-    const nowMs = now.getTime();
-
-    const due = quests
-        .filter((q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive && !q.isPrayer)
-        .filter((q) => !q.completed && !q.cancelledToday && skips[q.createdAt] !== todayKey)
-        .filter((q) => !isQuestHidden(q)) // hidden quests never alert until their hide date passes
-        .filter((q) => questRunsOnDate(q, now, 0))
-        .filter((q) => mustDoStartDate(q, now).getTime() <= nowMs)
-        .sort((a, b) => mustDoStartDate(a, now) - mustDoStartDate(b, now));
-
-    for (const quest of due) {
-        const rec = map[quest.createdAt];
-        if (rec) {
-            if (rec.snoozedUntil > nowMs) continue; // snoozed
-            if (rec.okUntil > nowMs) continue; // said "Yes, still doing it"
-            if (rec.startedAt && rec.checkAt > nowMs) continue; // waiting for the 5-minute check
-            if (rec.startedAt && rec.checkAt <= nowMs) return { quest, mode: "checkin" };
+    function loadVersionData(callback) {
+        if (typeof ASCEND_VERSION !== "undefined") {
+            callback();
+            return;
         }
-        return { quest, mode: "alert" };
-    }
-    return null;
-}
-
-// ---- the screen ----
-
-function ensureMustDoOverlay() {
-    if (mustDoOverlay) return mustDoOverlay;
-
-    const style = document.createElement("style");
-    style.textContent = `
-    #mustDoOverlay { position: fixed; inset: 0; z-index: 20000; display: flex; align-items: center;
-      justify-content: center; padding: 24px; box-sizing: border-box; color: #fff; text-align: center;
-      font-family: Inter, system-ui, sans-serif;
-      background: linear-gradient(180deg, #1a2340 0%, #0a0e1a 100%); }
-    #mustDoOverlay[hidden] { display: none; }
-    #mustDoOverlay .md-box { width: 100%; max-width: 420px; display: flex; flex-direction: column; gap: 14px; }
-    #mustDoOverlay .md-tag { color: #f59e0b; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; font-size: 0.85rem; }
-    #mustDoOverlay .md-name { font-size: 2rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
-    #mustDoOverlay .md-time { color: #9ca3af; }
-    #mustDoOverlay .md-label { color: #9ca3af; font-size: 0.85rem; margin-top: 8px; }
-    #mustDoOverlay .md-action { font-size: 1.25rem; padding: 12px 14px; border-radius: 10px;
-      background: rgba(245,158,11,0.12); border-left: 3px solid #f59e0b; overflow-wrap: anywhere; }
-    #mustDoOverlay button { font: inherit; font-weight: 700; font-size: 1.1rem; border: 0; border-radius: 12px;
-      padding: 16px; cursor: pointer; color: #fff; }
-    #mustDoOverlay .md-start { background: #16a34a; }
-    #mustDoOverlay .md-snooze { background: transparent; border: 1px solid #4b5563; color: #d1d5db; font-weight: 600; }
-    #mustDoOverlay .md-no { background: transparent; border: 1px solid #4b5563; color: #d1d5db; }
-    #mustDoOverlay .md-note { color: #9ca3af; font-size: 0.85rem; }
-  `;
-    document.head.appendChild(style);
-
-    mustDoOverlay = document.createElement("div");
-    mustDoOverlay.id = "mustDoOverlay";
-    mustDoOverlay.hidden = true;
-    mustDoOverlay.setAttribute("role", "alertdialog");
-    mustDoOverlay.setAttribute("aria-modal", "true");
-    document.body.appendChild(mustDoOverlay);
-
-    mustDoOverlay.addEventListener("click", (event) => {
-        const action = event.target && event.target.dataset ? event.target.dataset.action : "";
-        if (action) handleMustDoAction(action);
-    });
-
-    return mustDoOverlay;
-}
-
-function showMustDoScreen(quest, mode) {
-    const overlay = ensureMustDoOverlay();
-    const map = readMustDoState();
-    const rec = map[quest.createdAt] || { snoozes: 0 };
-    const left = MUSTDO_MAX_SNOOZES - rec.snoozes;
-    const time = `${quest.startTime} – ${quest.endTime}`;
-    const action = quest.firstAction ? escapeQuestText(quest.firstAction) : "";
-
-    if (mode === "checkin") {
-        overlay.innerHTML = `
-      <div class="md-box">
-        <div class="md-tag">⚠️ Check-in</div>
-        <div class="md-name">Still doing it?</div>
-        <div class="md-time">${escapeQuestText(quest.name)}</div>
-        <button class="md-start" data-action="yes">Yes, I'm doing it</button>
-        <button class="md-no" data-action="no">No, not yet</button>
-        <div class="md-note">It's the honest answer that counts.</div>
-      </div>`;
-    } else {
-        const snoozeButton =
-            left > 0
-                ? `<button class="md-snooze" data-action="snooze">Snooze ${MUSTDO_SNOOZE_MINUTES} min (${left} left)</button>`
-                : `<div class="md-note">No snoozes left. Just start.</div>`;
-        overlay.innerHTML = `
-      <div class="md-box">
-        <div class="md-tag">⚠️ Must do</div>
-        <div class="md-name">${escapeQuestText(quest.name)}</div>
-        <div class="md-time">${time}</div>
-        ${action ? `<div class="md-label">Your first small action</div><div class="md-action">${action}</div>` : ""}
-        <button class="md-start" data-action="start">Start now</button>
-        ${snoozeButton}
-      </div>`;
+        const script = document.createElement("script");
+        script.src = "js/version.js";
+        script.onload = callback;
+        script.onerror = callback;
+        document.head.appendChild(script);
     }
 
-    overlay.hidden = false;
-    document.body.style.overflow = "hidden";
-    mustDoShownId = quest.createdAt;
-    mustDoShownMode = mode;
-}
-
-function hideMustDoScreen() {
-    if (mustDoOverlay) {
-        mustDoOverlay.hidden = true;
-        mustDoOverlay.innerHTML = "";
-    }
-    document.body.style.overflow = "";
-    mustDoShownId = null;
-    mustDoShownMode = null;
-}
-
-function handleMustDoAction(action) {
-    const quest = quests.find((q) => q.createdAt === mustDoShownId);
-    if (!quest) {
-        hideMustDoScreen();
-        return;
-    }
-
-    const now = mustDoNow();
-    const nowMs = now.getTime();
-    const map = readMustDoState();
-    const rec = getMustDoRecord(map, quest);
-
-    if (action === "start") {
-        rec.startedAt = nowMs;
-        rec.checkAt = nowMs + MUSTDO_CHECKIN_MINUTES * 60000;
-    } else if (action === "snooze") {
-        if (rec.snoozes >= MUSTDO_MAX_SNOOZES) return; // no more snoozes, ever
-        rec.snoozes += 1;
-        rec.snoozedUntil = nowMs + MUSTDO_SNOOZE_MINUTES * 60000;
-    } else if (action === "yes") {
-        // Quiet until the quest's own time runs out (at least 5 more minutes)
-        const end = mustDoEndDate(quest, now).getTime();
-        rec.okUntil = Math.max(end, nowMs + MUSTDO_CHECKIN_MINUTES * 60000);
-        rec.startedAt = 0;
-        rec.checkAt = 0;
-        setQuestOngoing(quest); // the only Ongoing quest; stops the normal reminders
-        saveQuests();
-        if (typeof renderQuests === "function") renderQuests();
-    } else if (action === "no") {
-        rec.startedAt = 0;
-        rec.checkAt = 0;
-    }
-
-    writeMustDoState(map);
-    hideMustDoScreen();
-    checkMustDoAlerts();
-    scheduleMustDoAlarms();
-}
-
-// ---- the loop ----
-
-function checkMustDoAlerts() {
-    if (!Array.isArray(quests)) return;
-
-    const pick = pickMustDoToShow(mustDoNow());
-
-    if (!pick) {
-        if (mustDoShownId !== null) hideMustDoScreen(); // e.g. he finished it on another device
-        return;
-    }
-
-    // Already showing exactly this? Leave it alone.
-    if (mustDoShownId === pick.quest.createdAt && mustDoShownMode === pick.mode) return;
-
-    showMustDoScreen(pick.quest, pick.mode);
-}
-
-setInterval(checkMustDoAlerts, MUSTDO_TICK_MS);
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) checkMustDoAlerts();
-});
-window.addEventListener("load", () => setTimeout(checkMustDoAlerts, 1500));
-
-// =====================================================
-// "DISPLAY OVER OTHER APPS" PERMISSION (Android app only)
-// Needs the AscendOverlay plugin from the android folder.
-// =====================================================
-
-let overlayPluginCache = null;
-
-function isNativeApp() {
-    return typeof Capacitor !== "undefined" && typeof Capacitor.isNativePlatform === "function" && Capacitor.isNativePlatform();
-}
-
-function getOverlayPlugin() {
-    if (overlayPluginCache) return overlayPluginCache;
-    if (typeof Capacitor === "undefined") return null;
-    // Plugins added in MainActivity are reached with registerPlugin
-    if (typeof Capacitor.registerPlugin === "function") {
-        try {
-            overlayPluginCache = Capacitor.registerPlugin("AscendOverlay");
-        } catch (e) {
-            overlayPluginCache = null;
-        }
-    }
-    if (!overlayPluginCache && Capacitor.Plugins) overlayPluginCache = Capacitor.Plugins.AscendOverlay || null;
-    return overlayPluginCache;
-}
-
-async function refreshOverlayPermissionRow() {
-    const row = document.getElementById("overlayPermRow");
-    const text = document.getElementById("overlayPermText");
-    const button = document.getElementById("overlayPermBtn");
-    if (!row || !text || !button) return;
-
-    row.hidden = false;
-    button.hidden = true;
-    if (!isNativeApp()) {
-        text.textContent = "Not running inside the Android app (website only), so this permission doesn't apply.";
-        return;
-    }
-
-    const plugin = getOverlayPlugin();
-    if (!plugin) {
-        text.textContent = "Could not find the permission plugin. Rebuild the app.";
-        return;
-    }
-
-    try {
-        const result = await plugin.canDraw();
-        if (result.granted) {
-            text.textContent = "✅ Allowed to show over other apps.";
-            button.hidden = true;
-        } else {
-            text.textContent = "⚠️ Not allowed to show over other apps yet.";
-            button.hidden = false;
-        }
-    } catch (e) {
-        // registerPlugin always returns an object; if the native side is missing the call fails
-        text.textContent = "Could not check the permission (" + (e && e.message ? e.message : e) + ").";
-        button.hidden = true;
-    }
-}
-
-(function setupOverlayPermissionRow() {
-    const button = document.getElementById("overlayPermBtn");
-    if (button) {
-        button.addEventListener("click", async () => {
-            const plugin = getOverlayPlugin();
-            if (plugin) await plugin.requestDraw();
+    // "2026-11-24" -> "Nov 24, 2026" (built from parts so it never shifts a day)
+    function formatUpdateDate(key) {
+        const parts = String(key || "").split("-").map(Number);
+        if (parts.length !== 3 || parts.some(isNaN)) return key || "";
+        return new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString("en-US", {
+            month: "short",
+            day: "numeric",
+            year: "numeric",
         });
     }
-    const mustDoBox = document.getElementById("questMustDo");
-    if (mustDoBox) mustDoBox.addEventListener("change", refreshOverlayPermissionRow);
-    // coming back from the Android settings screen
-    document.addEventListener("visibilitychange", () => {
-        if (!document.hidden) refreshOverlayPermissionRow();
-    });
-    refreshOverlayPermissionRow();
-})();
 
-// =====================================================
-// NATIVE ALARMS (Android app only)
-// Tells the phone when to wake Ascend for Must do quests, even when it is closed.
-// The whole list is sent every time and replaces the old one.
-// =====================================================
+    function renderUpdateList() {
+        if (!updateList) return;
+        updateList.textContent = "";
 
-const MUSTDO_ALARM_DAYS = 2; // today and tomorrow
-const MUSTDO_MAX_ALARMS = 60;
-let mustDoAlarmTimer = null;
-
-// If a time falls in quiet hours (or the grace after), move it to the first minute that does not
-function mustDoPushOutOfQuiet(date, settings) {
-    const d = new Date(date.getTime());
-    for (let i = 0; i < 24 * 60 && mustDoIsQuietNow(d, settings); i++) {
-        d.setMinutes(d.getMinutes() + 1);
-    }
-    return d;
-}
-
-// Every time the phone should wake up: [{ at, questId, name, kind }]
-function computeMustDoAlarms(now) {
-    const settings = getNotifSettings();
-    if (!settings.enabled) return [];
-
-    const nowMs = now.getTime();
-    const todayKey = getTodayDateKey();
-    const skips = readReminderMap("_reminderSkips");
-    const map = readMustDoState();
-    const alarms = [];
-
-    const candidates = quests.filter(
-        (q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive && !q.isPrayer
-    );
-
-    candidates.forEach((quest) => {
-        for (let offset = 0; offset < MUSTDO_ALARM_DAYS; offset++) {
-            const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
-            const dayKey = getDateString(day);
-
-            if (isQuestHidden(quest, dayKey)) continue;
-            if (!questRunsOnDate(quest, day, offset)) continue;
-            if (offset === 0 && (quest.completed || quest.cancelledToday || skips[quest.createdAt] === todayKey)) continue;
-
-            const base = {
-                questId: String(quest.createdAt),
-                name: quest.name,
-            };
-
-            // 1) the quest's own start time
-            const start = mustDoStartDate(quest, day);
-            if (start.getTime() > nowMs) {
-                const at = mustDoPushOutOfQuiet(start, settings);
-                alarms.push({ ...base, at: at.getTime(), kind: "start" });
-            }
-
-            // 2) things already waiting today: end of a snooze, the "Still doing it?" check, end of a Yes
-            if (offset === 0) {
-                const rec = map[quest.createdAt];
-                if (rec) {
-                    const waits = [];
-                    if (rec.snoozedUntil > nowMs) waits.push({ t: rec.snoozedUntil, kind: "snooze" });
-                    if (rec.startedAt && rec.checkAt > nowMs) waits.push({ t: rec.checkAt, kind: "checkin" });
-                    if (rec.okUntil > nowMs) waits.push({ t: rec.okUntil, kind: "back" });
-                    waits.forEach((w) => {
-                        const at = mustDoPushOutOfQuiet(new Date(w.t), settings);
-                        alarms.push({ ...base, at: at.getTime(), kind: w.kind });
-                    });
-                }
-            }
+        const updates = (typeof ASCEND_VERSION !== "undefined" && ASCEND_VERSION.updates) || [];
+        if (updates.length === 0) {
+            const empty = document.createElement("p");
+            empty.className = "update-summary";
+            empty.textContent = "No updates to show yet.";
+            updateList.appendChild(empty);
+            return;
         }
-    });
 
-    // earliest first, no exact duplicates
-    alarms.sort((a, b) => a.at - b.at);
-    const seen = new Set();
-    return alarms
-        .filter((a) => {
-            const key = a.questId + "|" + a.at + "|" + a.kind;
-            if (seen.has(key)) return false;
-            seen.add(key);
-            return true;
-        })
-        .slice(0, MUSTDO_MAX_ALARMS);
-}
+        updates.forEach((update) => {
+            const entry = document.createElement("section");
+            entry.className = "update-entry";
 
-async function sendMustDoAlarmsToPhone() {
-    if (!isNativeApp() || !Array.isArray(quests)) return;
-    const plugin = getOverlayPlugin();
-    if (!plugin || typeof plugin.setMustDoAlarms !== "function") return;
-    try {
-        await plugin.setMustDoAlarms({ alarms: computeMustDoAlarms(mustDoNow()) });
-    } catch (e) {
-        console.error("Could not set Must do alarms:", e);
+            const heading = document.createElement("h2");
+            heading.className = "update-version";
+            heading.textContent = "Version " + update.version;
+            entry.appendChild(heading);
+
+            if (update.date) {
+                const date = document.createElement("small");
+                date.className = "update-date";
+                date.textContent = formatUpdateDate(update.date);
+                entry.appendChild(date);
+            }
+
+            if (update.summary) {
+                const summary = document.createElement("p");
+                summary.className = "update-summary";
+                summary.textContent = update.summary;
+                entry.appendChild(summary);
+            }
+
+            (update.sections || []).forEach((section) => {
+                if (section.title) {
+                    const title = document.createElement("h3");
+                    title.className = "update-section-title";
+                    title.textContent = section.title;
+                    entry.appendChild(title);
+                }
+                const list = document.createElement("ul");
+                list.className = "update-items";
+                (section.items || []).forEach((text) => {
+                    const item = document.createElement("li");
+                    item.textContent = text;
+                    list.appendChild(item);
+                });
+                entry.appendChild(list);
+            });
+
+            updateList.appendChild(entry);
+        });
     }
-}
 
-// Called often (every quest save, every button); waits a moment so many calls become one
-function scheduleMustDoAlarms() {
-    clearTimeout(mustDoAlarmTimer);
-    mustDoAlarmTimer = setTimeout(sendMustDoAlarmsToPhone, 1500);
-}
+    function showUpdates() {
+        loadVersionData(() => {
+            renderUpdateList();
+            updatePanel.classList.remove("hidden");
+            document.body.classList.add("update-open");
+            updateList.scrollTop = 0;
+        });
+    }
 
-window.addEventListener("load", () => setTimeout(scheduleMustDoAlarms, 2500));
-document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) scheduleMustDoAlarms();
-});
+    function hideUpdates() {
+        updatePanel.classList.add("hidden");
+        document.body.classList.remove("update-open");
+    }
+
+    // =====================
+    // NAV / SIDEBAR UI — depends on nav.html being injected by nav.js first
+    // =====================
+    // Backup export/import and the notification settings now live on settings.html.
+
+    function initNavUI() {
+        sideBar = document.getElementById("sidebar");
+        sideBarOverlay = document.getElementById("sidebar-overlay");
+        hamburgerNav = document.getElementById("hamburger-nav");
+        logoutBtn = document.getElementById("logout-btn");
+        version = document.getElementById("version");
+        updatePanel = document.getElementById("update-panel");
+        closeUpdatePanel = document.getElementById("close-update-panel");
+        updateBack = document.getElementById("update-back");
+        updateList = document.getElementById("update-list");
+
+        version.textContent = APP_VERSION;
+
+        hamburgerNav.addEventListener("click", openSideBar);
+        sideBarOverlay.addEventListener("click", closeSideBar);
+        logoutBtn.addEventListener("click", logout);
+        version.addEventListener("click", showUpdates);
+        closeUpdatePanel.addEventListener("click", hideUpdates);
+        updateBack.addEventListener("click", hideUpdates);
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !updatePanel.classList.contains("hidden")) {
+                hideUpdates();
+            }
+        });
+    }
+
+    document.addEventListener("navLoaded", initNavUI);
+})();
