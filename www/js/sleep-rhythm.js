@@ -229,12 +229,13 @@
   // ---------- the settings card (Quests page only) ----------
   function buildCard() {
     if (!document.body || document.body.getAttribute("data-page") !== "quests") return;
-    const heading = document.querySelector("main h2");
-    if (!heading || document.getElementById("sleepRhythmCard")) return;
+    // It lives in Manage sections -> Tools
+    const tools = document.querySelector(".manage-tools");
+    if (!tools || document.getElementById("sleepRhythmCard")) return;
 
     const style = document.createElement("style");
     style.textContent = `
-      #sleepRhythmCard{margin:12px 0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
+      #sleepRhythmCard{margin:12px 0 0;padding:10px 14px;border-radius:12px;background:rgba(255,255,255,.05);border:1px solid rgba(255,255,255,.1)}
       #sleepRhythmCard summary{cursor:pointer;font-weight:600}
       #sleepRhythmCard label{display:block;margin-top:10px;font-size:.9rem}
       #sleepRhythmCard select,#sleepRhythmCard input[type=number]{width:100%;margin-top:4px;padding:8px;border-radius:8px;box-sizing:border-box}
@@ -260,7 +261,7 @@
       <div class="sr-err" id="srErr" hidden></div>
       <button type="button" id="srSave">Save</button>
       <div class="sr-info" id="srInfo"></div>`;
-    heading.insertAdjacentElement("afterend", card);
+    tools.appendChild(card);
 
     const $ = (id) => document.getElementById(id);
 
