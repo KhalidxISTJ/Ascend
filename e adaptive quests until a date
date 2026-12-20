@@ -1,0 +1,225 @@
+[1mdiff --git a/www/js/index.js b/www/js/index.js[m
+[1mindex e175ff7..99d8493 100644[m
+[1m--- a/www/js/index.js[m
+[1m+++ b/www/js/index.js[m
+[36m@@ -216,7 +216,7 @@[m [mfunction skipQuest(quest) {[m
+   window.dispatchEvent(new CustomEvent("questStateChanged"));[m
+ }[m
+ function updateDashboard() {[m
+[31m-  const todayQuests = (JSON.parse(localStorage.getItem(user + "_savedQuests")) || []).filter((quest) => { return isQuestScheduledToday(quest); });[m
+[32m+[m[32m  const todayQuests = (JSON.parse(localStorage.getItem(user + "_savedQuests")) || []).filter((quest) => { return isQuestScheduledToday(quest) && !isQuestPausedFromHome(quest); });[m
+   const mission = getCurrentMission();[m
+ [m
+   // =====================[m
+[1mdiff --git a/www/js/quests.js b/www/js/quests.js[m
+[1mindex 1ebb47b..2070311 100644[m
+[1m--- a/www/js/quests.js[m
+[1m+++ b/www/js/quests.js[m
+[36m@@ -1171,6 +1171,11 @@[m [mfunction createQuestElement(quest) {[m
+     info += `⏳ <span class="countdown" data-next-review="${quest.nextReview}">${formatTimeLeft(quest.nextReview)}</span>`;[m
+   }[m
+ [m
+[32m+[m[32m  if (isQuestPausedFromHome(quest)) {[m
+[32m+[m[32m    if (info) info += "<br>";[m
+[32m+[m[32m    info += `⏸ Hidden from Home until ${formatDate(getAdaptivePausedUntil())}`;[m
+[32m+[m[32m  }[m
+[32m+[m
+   if (isQuestOngoing(quest)) {[m
+     if (info) info += "<br>";[m
+     info += "🟢 Ongoing";[m
+[36m@@ -1687,6 +1692,28 @@[m [mfunction toggleQuestOngoing(quest) {[m
+   window.dispatchEvent(new CustomEvent("questStateChanged"));[m
+ }[m
+ [m
+[32m+[m[32m// =====================[m
+[32m+[m[32m// PAUSE ADAPTIVE QUESTS[m
+[32m+[m[32m// While paused, adaptive quests stay off the Home page. They still show on the[m
+[32m+[m[32m// Quests page and can still be completed there. The date is the FIRST day they[m
+[32m+[m[32m// come back, saved on this device in <user>_adaptivePausedUntil as "YYYY-MM-DD"[m
+[32m+[m[32m// (the Settings page sets and clears it).[m
+[32m+[m[32m// =====================[m
+[32m+[m
+[32m+[m[32mfunction getAdaptivePausedUntil() {[m
+[32m+[m[32m  return localStorage.getItem(questUser + "_adaptivePausedUntil") || "";[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mfunction isAdaptivePaused() {[m
+[32m+[m[32m  const until = getAdaptivePausedUntil();[m
+[32m+[m[32m  // "YYYY-MM-DD" text compares correctly as plain text[m
+[32m+[m[32m  return until !== "" && getTodayDateKey() < until;[m
+[32m+[m[32m}[m
+[32m+[m
+[32m+[m[32mfunction isQuestPausedFromHome(quest) {[m
+[32m+[m[32m  return !!quest && !!quest.adaptive && isAdaptivePaused();[m
+[32m+[m[32m}[m
+[32m+[m
+ function reviveDueQuests() {[m
+   let changed = false;[m
+   for (const quest of quests) {[m
+[36m@@ -2055,7 +2082,9 @@[m [mfunction getActiveQuests() {[m
+ // =====================[m
+ [m
+ function getTodaysQuests() {[m
+[31m-  return quests.filter((quest) => isQuestScheduledToday(quest));[m
+[32m+[m[32m  // Paused adaptive quests are left out here, so Home (Current Quest, Upcoming,[m
+[32m+[m[32m  // Anytime, Focus list) does not show them. The Quests page does not use this.[m
+[32m+[m[32m  return quests.filter((quest) => isQuestScheduledToday(quest) && !isQuestPausedFromHome(quest));[m
+ }[m
+ [m
+ function isQuestScheduledToday(quest) {[m
+[36m@@ -2345,6 +2374,14 @@[m [masync function scheduleQuestNotification() {[m
+   }[m
+ [m
+ [m
+[32m+[m[32m  // While adaptive quests are paused, wait until the morning they come back[m
+[32m+[m[32m  let notifyAt = earliest[m
+[32m+[m[32m  if (isAdaptivePaused()) {[m
+[32m+[m[32m    const resume = parseDateKey(getAdaptivePausedUntil())[m
+[32m+[m[32m    resume.setHours(9, 0, 0, 0)[m
+[32m+[m[32m    notifyAt = Math.max(earliest, resume.getTime())[m
+[32m+[m[32m  }[m
+[32m+[m
+   await LocalNotifications.cancel({ notifications: [{ id: 2 }] })[m
+   await LocalNotifications.schedule({[m
+     notifications: [[m
+[36m@@ -2352,7 +2389,7 @@[m [masync function scheduleQuestNotification() {[m
+         title: "Quest",[m
+         body: "An adaptive quest is ready!",[m
+         id: 2,[m
+[31m-        schedule: { at: new Date(earliest) }[m
+[32m+[m[32m        schedule: { at: new Date(notifyAt) }[m
+       }[m
+     ][m
+   });[m
+[36m@@ -2730,6 +2767,7 @@[m [mfunction initializeQuestSystem() {[m
+     renderQuests();[m
+     setupQuestReminders();[m
+     requestReminderReschedule();[m
+[32m+[m[32m    scheduleQuestNotification();[m
+     console.log("✅ Quest system fully reconciled. quests.length =", quests.length);[m
+   }[m
+ [m
+[1mdiff --git a/www/js/settings.js b/www/js/settings.js[m
+[1mindex 89d62a0..82cd6cc 100644[m
+[1m--- a/www/js/settings.js[m
+[1m+++ b/www/js/settings.js[m
+[36m@@ -163,6 +163,77 @@[m
+         if (!getLocalNotifications()) setHint("Reminders only work in the Android app.");[m
+     }[m
+ [m
+[32m+[m[32m    // =====================[m
+[32m+[m[32m    // PAUSE ADAPTIVE QUESTS[m
+[32m+[m[32m    // =====================[m
+[32m+[m[32m    // While paused, adaptive quests stay off the Home page (they still show on the Quests[m
+[32m+[m[32m    // page and can still be completed). Saved on this device only, in[m
+[32m+[m[32m    // <user>_adaptivePausedUntil as "YYYY-MM-DD": the first day they come back.[m
+[32m+[m[32m    // quests.js reads the same key (isAdaptivePaused).[m
+[32m+[m
+[32m+[m[32m    function adaptivePauseKey() {[m
+[32m+[m[32m        return currentUser() + "_adaptivePausedUntil";[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    function todayDateKey() {[m
+[32m+[m[32m        const d = new Date();[m
+[32m+[m[32m        const pad = (n) => String(n).padStart(2, "0");[m
+[32m+[m[32m        return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    function prettyDateKey(key) {[m
+[32m+[m[32m        const [y, m, d] = key.split("-").map(Number);[m
+[32m+[m[32m        return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    // The "An adaptive quest is ready!" reminder (id 2) must not fire while paused.[m
+[32m+[m[32m    // quests.js plans it again for the morning they come back, the next time Home or Quests opens.[m
+[32m+[m[32m    async function cancelAdaptiveReadyNotification() {[m
+[32m+[m[32m        const notifier = getLocalNotifications();[m
+[32m+[m[32m        if (!notifier) return;[m
+[32m+[m[32m        try {[m
+[32m+[m[32m            await notifier.cancel({ notifications: [{ id: 2 }] });[m
+[32m+[m[32m        } catch (error) {[m
+[32m+[m[32m            console.log("Could not cancel the adaptive reminder:", error);[m
+[32m+[m[32m        }[m
+[32m+[m[32m    }[m
+[32m+[m
+[32m+[m[32m    function initAdaptivePause() {[m
+[32m+[m[32m        const dateInput = byId("set-adaptive-pause");[m
+[32m+[m[32m        const pauseBtn = byId("pause-adaptive-btn");[m
+[32m+[m[32m        const resumeBtn = byId("resume-adaptive-btn");[m
+[32m+[m[32m        const status = byId("adaptive-pause-status");[m
+[32m+[m[32m        if (!dateInput || !pauseBtn || !resumeBtn || !status) return;[m
+[32m+[m
+[32m+[m[32m        function render() {[m
+[32m+[m[32m            const until = localStorage.getItem(adaptivePauseKey()) || "";[m
+[32m+[m[32m            const paused = until !== "" && todayDateKey() < until;[m
+[32m+[m[32m            status.textContent = paused[m
+[32m+[m[32m                ? "⏸ Adaptive quests are hidden from Home until " + prettyDateKey(until) + "."[m
+[32m+[m[32m                : "Adaptive quests are showing on Home.";[m
+[32m+[m[32m            resumeBtn.disabled = !paused;[m
+[32m+[m[32m            if (paused) dateInput.value = until;[m
+[32m+[m[32m        }[m
+[32m+[m
+[32m+[m[32m        pauseBtn.addEventListener("click", async () => {[m
+[32m+[m[32m            const picked = dateInput.value;[m
+[32m+[m[32m            if (!picked || picked <= todayDateKey()) {[m
+[32m+[m[32m                status.textContent = "Pick a date after today.";[m
+[32m+[m[32m                return;[m
+[32m+[m[32m            }[m
+[32m+[m[32m            localStorage.setItem(adaptivePauseKey(), picked);[m
+[32m+[m[32m            await cancelAdaptiveReadyNotification();[m
+[32m+[m[32m            render();[m
+[32m+[m[32m        });[m
+[32m+[m
+[32m+[m[32m        resumeBtn.addEventListener("click", () => {[m
+[32m+[m[32m            localStorage.removeItem(adaptivePauseKey());[m
+[32m+[m[32m            render();[m
+[32m+[m[32m        });[m
+[32m+[m
+[32m+[m[32m        render();[m
+[32m+[m[32m    }[m
+[32m+[m
+     // =====================[m
+     // BACKUP (export)[m
+     // =====================[m
+[36m@@ -379,6 +450,7 @@[m
+     // =====================[m
+ [m
+     initNotificationSettings();[m
+[32m+[m[32m    initAdaptivePause();[m
+     showLastBackup();[m
+     byId("account-email").textContent = currentUser() || "—";[m
+     byId("settings-version").textContent = typeof APP_VERSION !== "undefined" ? APP_VERSION : "—";[m
+[1mdiff --git a/www/settings.html b/www/settings.html[m
+[1mindex e040d90..9cc202e 100644[m
+[1m--- a/www/settings.html[m
+[1m+++ b/www/settings.html[m
+[36m@@ -159,6 +159,29 @@[m
+                 <p id="notif-hint" class="settings-status"></p>[m
+             </section>[m
+ [m
+[32m+[m[32m            <!-- ADAPTIVE QUESTS -->[m
+[32m+[m[32m            <section class="settings-card">[m
+[32m+[m[32m                <h3>🧠 Adaptive quests</h3>[m
+[32m+[m[32m                <p class="settings-help">Hide all adaptive quests from the Home page until a date you pick. They stay on[m
+[32m+[m[32m                    the Quests page, and you can still complete them there. Saved on this device only, so set it on[m
+[32m+[m[32m                    your phone too.</p>[m
+[32m+[m[32m                <div class="settings-row">[m
+[32m+[m[32m                    <div class="settings-text">[m
+[32m+[m[32m                        <label class="settings-label" for="set-adaptive-pause">Hidden until</label>[m
+[32m+[m[32m                        <div class="settings-help">They come back on this date.</div>[m
+[32m+[m[32m                    </div>[m
+[32m+[m[32m                    <div class="settings-control">[m
+[32m+[m[32m                        <input type="date" id="set-adaptive-pause">[m
+[32m+[m[32m                    </div>[m
+[32m+[m[32m                </div>[m
+[32m+[m[32m                <div class="settings-buttons">[m
+[32m+[m[32m                    <button id="pause-adaptive-btn" class="settings-btn primary" type="button">Pause until this[m
+[32m+[m[32m                        date</button>[m
+[32m+[m[32m                    <button id="resume-adaptive-btn" class="settings-btn" type="button">Resume now</button>[m
+[32m+[m[32m                </div>[m
+[32m+[m[32m                <p id="adaptive-pause-status" class="settings-status"></p>[m
+[32m+[m[32m            </section>[m
+[32m+[m
+             <!-- DATA -->[m
+             <section class="settings-card">[m
+                 <h3>💾 Your data</h3>[m
