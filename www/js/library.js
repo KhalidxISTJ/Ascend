@@ -615,14 +615,7 @@
       {
         label: "🗑️ Delete",
         action: () => {
-          if (confirm(`Delete "${page.title}"?`)) {
-            library.sections.forEach((s) => {
-              s.pages = s.pages.filter((id) => id !== page.id);
-            });
-            library.pages = library.pages.filter((p) => p.id !== page.id);
-            if (library.selectedPageId === page.id) {
-              library.selectedPageId = null;
-            }
+          if (deletePageTree(page)) {
             saveLibrary();
             renderPageList();
             showEmptyState();
@@ -711,18 +704,64 @@
     return page;
   }
 
+  // Collects the ids of every page inside pageId (children, grandchildren, ...).
+  // The seen-set also protects against a page that somehow points at itself.
+  function getDescendantIds(pageId) {
+    const result = [];
+    const seen = new Set([pageId]);
+    const queue = [pageId];
+
+    while (queue.length > 0) {
+      const current = queue.shift();
+      for (const p of library.pages) {
+        if (p.parentId === current && !seen.has(p.id)) {
+          seen.add(p.id);
+          result.push(p.id);
+          queue.push(p.id);
+        }
+      }
+    }
+    return result;
+  }
+
+  // Deletes a page AND everything inside it, after one confirm that says how
+  // many pages will go. Without this, deleting a folder left its children in
+  // storage with a parentId that no longer exists, so they became hidden
+  // orphans (stored, synced, but never shown in the sidebar).
+  // Returns true if it deleted, false if the user cancelled.
+  // Does not save or re-render; the caller does that.
+  function deletePageTree(page) {
+    const descendantIds = getDescendantIds(page.id);
+    const total = descendantIds.length + 1;
+
+    const message =
+      total === 1
+        ? `Delete "${page.title}"?`
+        : `Delete "${page.title}" and everything inside it? This will delete ${total} pages.`;
+
+    if (!window.confirm(message)) return false;
+
+    const doomed = new Set([page.id, ...descendantIds]);
+
+    library.sections.forEach((section) => {
+      section.pages = section.pages.filter((id) => !doomed.has(id));
+    });
+    library.pages = library.pages.filter((p) => !doomed.has(p.id));
+
+    if (doomed.has(library.selectedPageId)) {
+      library.selectedPageId = null;
+    }
+
+    doomed.forEach((id) => localStorage.removeItem("folderState_" + id));
+    return true;
+  }
+
   function deleteCurrentPage() {
     const page = getSelectedPage();
     if (!page) return;
 
-    if (!window.confirm(`Delete "${page.title}"?`)) return;
+    if (!deletePageTree(page)) return;
 
-    library.sections.forEach((section) => {
-      section.pages = section.pages.filter((id) => id !== page.id);
-    });
-
-    library.pages = library.pages.filter((p) => p.id !== page.id);
-    library.selectedPageId = null;
     saveLibrary();
     renderPageList();
 

@@ -4,13 +4,15 @@ import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
-// Lets the web part of Ascend check and ask for "Display over other apps"
+// Lets the web part of Ascend check and ask for "Display over other apps",
+// and set the exact alarms for Must do quests.
 @CapacitorPlugin(name = "AscendOverlay")
 public class AscendOverlayPlugin extends Plugin {
 
@@ -29,5 +31,34 @@ public class AscendOverlayPlugin extends Plugin {
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         getContext().startActivity(intent);
         call.resolve();
+    }
+
+    // alarms: [{ at: <ms>, questId: "...", name: "...", kind: "start"|"snooze"|"checkin"|"back" }, ...]
+    // Replaces ALL earlier Must do alarms with this list.
+    @PluginMethod
+    public void setMustDoAlarms(PluginCall call) {
+        JSArray alarms = call.getArray("alarms");
+        if (alarms == null) {
+            call.reject("alarms is missing");
+            return;
+        }
+        int count = MustDoAlarms.replaceAll(getContext(), alarms);
+        JSObject result = new JSObject();
+        result.put("count", count);
+        result.put("exact", MustDoAlarms.canScheduleExact(getContext()));
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void cancelMustDoAlarms(PluginCall call) {
+        MustDoAlarms.cancelAll(getContext());
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void canExactAlarms(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("granted", MustDoAlarms.canScheduleExact(getContext()));
+        call.resolve(result);
     }
 }

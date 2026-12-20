@@ -36,6 +36,21 @@ const questMustDoElement = document.getElementById("questMustDo")
 const questFirstActionElement = document.getElementById("questFirstAction")
 const mustDoContainer = document.getElementById("mustDoContainer")
 const mustDoError = document.getElementById("mustDoError")
+const questTimingModeElement = document.getElementById("questTimingMode")
+const chainContainer = document.getElementById("chainContainer")
+const fixedTimeContainer = document.getElementById("fixedTimeContainer")
+const chainAnchorElement = document.getElementById("chainAnchor")
+const chainModeElement = document.getElementById("chainMode")
+const chainEndModeElement = document.getElementById("chainEndMode")
+const chainLengthRow = document.getElementById("chainLengthRow")
+const chainEndClockRow = document.getElementById("chainEndClockRow")
+const chainEndClockElement = document.getElementById("chainEndClock")
+const chainEndHintElement = document.getElementById("chainEndHint")
+const chainAllowLateElement = document.getElementById("chainAllowLate")
+const chainGapElement = document.getElementById("chainGap")
+const chainDurationElement = document.getElementById("chainDuration")
+const chainPreviewElement = document.getElementById("chainPreview")
+const chainErrorElement = document.getElementById("chainError")
 const customIntervalContainer = document.getElementById("customIntervalContainer")
 const questRepeatEveryElement = document.getElementById("questRepeatEvery")
 const { LocalNotifications } = (typeof Capacitor !== "undefined") ? Capacitor.Plugins : {};
@@ -43,7 +58,9 @@ let currentStep = 1
 
 
 /* =======================================================
-   PRAYER TIMES API (Albany, NY - ISNA Method)
+   PRAYER TIMES API (ISNA method, 15 / 15 degrees)
+   The place comes from the phone's location. If that fails, the last place
+   that worked is used, and if there is none yet, Albany.
 ======================================================= */
 
 const ALBANY_COORDS = {
@@ -54,10 +71,75 @@ const ALBANY_COORDS = {
   ishaAngle: 15,
 };
 
+// Last place that worked on THIS device (not synced, every device finds its own place)
+function getSavedPrayerLocation() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(questUser + "_prayerLocation"));
+    if (saved && Number.isFinite(saved.latitude) && Number.isFinite(saved.longitude)) {
+      return { latitude: saved.latitude, longitude: saved.longitude };
+    }
+  } catch (e) { }
+  return null;
+}
+
+// Asks the device where it is. Gives back { latitude, longitude } or null. Never throws and
+// never waits longer than the timeout (a permission prompt left open would wait forever).
+function getDeviceLocation(timeoutMs = 8000) {
+  return new Promise((resolve) => {
+    if (typeof navigator === "undefined" || !navigator.geolocation) {
+      resolve(null);
+      return;
+    }
+    let done = false;
+    const finish = (value) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      resolve(value);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs + 2000);
+    try {
+      navigator.geolocation.getCurrentPosition(
+        (position) => {
+          const c = position && position.coords;
+          if (!c || !Number.isFinite(c.latitude) || !Number.isFinite(c.longitude)) {
+            finish(null);
+            return;
+          }
+          // 2 decimals is about 1 km, more than enough for prayer times
+          finish({
+            latitude: Math.round(c.latitude * 100) / 100,
+            longitude: Math.round(c.longitude * 100) / 100,
+          });
+        },
+        () => finish(null),
+        { enableHighAccuracy: false, timeout: timeoutMs, maximumAge: 6 * 60 * 60 * 1000 },
+      );
+    } catch (e) {
+      finish(null);
+    }
+  });
+}
+
+async function getPrayerLocation() {
+  const found = await getDeviceLocation();
+  if (found) {
+    try {
+      localStorage.setItem(questUser + "_prayerLocation", JSON.stringify(found));
+    } catch (e) { }
+    return { ...found, source: "phone" };
+  }
+  const saved = getSavedPrayerLocation();
+  if (saved) return { ...saved, source: "saved" };
+  return { latitude: ALBANY_COORDS.latitude, longitude: ALBANY_COORDS.longitude, source: "albany" };
+}
+
 async function getPrayerTimes() {
   try {
+    const place = await getPrayerLocation();
+    console.log(`🕌 Prayer times for ${place.latitude}, ${place.longitude} (${place.source})`);
     const response = await fetch(
-      `https://api.aladhan.com/v1/timings?latitude=${ALBANY_COORDS.latitude}&longitude=${ALBANY_COORDS.longitude}&method=99&fajrAngle=${ALBANY_COORDS.fajrAngle}&ishaAngle=${ALBANY_COORDS.ishaAngle}`,
+      `https://api.aladhan.com/v1/timings?latitude=${place.latitude}&longitude=${place.longitude}&method=99&fajrAngle=${ALBANY_COORDS.fajrAngle}&ishaAngle=${ALBANY_COORDS.ishaAngle}`,
     );
     const data = await response.json();
     return data.data.timings;
@@ -101,6 +183,7 @@ async function updatePrayerQuests() {
       syncPush();
     }
     loadQuests();
+    resolveChainedQuests(); // prayer times moved, so quests chained to them move too
     renderQuests();
     if (typeof updateDashboard === "function") {
       updateDashboard();
@@ -215,6 +298,218 @@ if (noTimeBox) {
 }
 
 // =====================================================
+// CHAINED QUESTS - the "Timing" part of the form
+// =====================================================
+
+function isChainedMode() {
+  return !!questTimingModeElement && questTimingModeElement.value === "chained";
+}
+
+// True when `candidate` follows the quest with id `selfId`, directly or through a chain.
+// Used to stop circles: such a quest can't be picked as the one to follow.
+function chainFollowsQuest(candidate, selfId) {
+  const seen = new Set();
+  let current = candidate;
+  while (current && !seen.has(current.createdAt)) {
+    if (current.createdAt === selfId) return true;
+    seen.add(current.createdAt);
+    if (!isChainedQuest(current)) return false;
+    current = quests.find((q) => String(q.createdAt) === String(current.anchor.questId));
+  }
+  return false;
+}
+
+function readChainForm() {
+  const rawId = chainAnchorElement ? chainAnchorElement.value : "";
+  const gap = chainGapElement && chainGapElement.value !== "" ? Number(chainGapElement.value) : NaN;
+  const duration = chainDurationElement && chainDurationElement.value !== "" ? Number(chainDurationElement.value) : NaN;
+  const endMode = chainEndModeElement && (chainEndModeElement.value === "length" || chainEndModeElement.value === "time")
+    ? chainEndModeElement.value
+    : "none";
+  return {
+    anchorId: rawId === "" ? null : Number(rawId),
+    mode: chainModeElement && chainModeElement.value === "before" ? "before" : "after",
+    gap,
+    endMode,
+    duration,
+    endClock: chainEndClockElement ? chainEndClockElement.value : "",
+    allowLate: !!(chainAllowLateElement && chainAllowLateElement.checked),
+  };
+}
+
+// The part of the rule that says how the quest ends (used for the preview and for saving)
+function chainEndRule(v) {
+  return {
+    durationMin: v.endMode === "length" && Number.isFinite(v.duration) ? v.duration : null,
+    endClock: v.endMode === "time" && v.mode === "after" && clockToMinutes(v.endClock) !== null ? v.endClock : null,
+  };
+}
+
+// Fills the "Follows this quest" list: every other quest that does not (directly or
+// indirectly) follow the quest being edited. Quests without a start time are shown
+// greyed out, so it is clear why they can't be picked yet.
+function refreshChainAnchorOptions(selectedId) {
+  if (!chainAnchorElement) return;
+  const selfId = editingQuest ? editingQuest.createdAt : null;
+  const hasTime = (q) => !q.noTime && clockToMinutes(q.startTime) !== null;
+  const candidates = quests
+    .filter((q) => q.createdAt !== selfId)
+    .filter((q) => selfId === null || !chainFollowsQuest(q, selfId))
+    .sort((a, b) => {
+      if (hasTime(a) !== hasTime(b)) return hasTime(a) ? -1 : 1; // quests with a time first
+      return (clockToMinutes(a.startTime) || 0) - (clockToMinutes(b.startTime) || 0) || a.name.localeCompare(b.name);
+    });
+
+  chainAnchorElement.innerHTML = "";
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "— pick a quest —";
+  chainAnchorElement.appendChild(placeholder);
+  candidates.forEach((q) => {
+    const option = document.createElement("option");
+    option.value = String(q.createdAt);
+    if (hasTime(q)) {
+      option.textContent = `${q.name} (${formatTime(q.startTime)}${q.endTime ? " - " + formatTime(q.endTime) : ""})`;
+    } else {
+      option.textContent = `${q.name} (${q.noTime ? "Anytime quest" : "no time set"} - give it a start time first)`;
+      option.disabled = true;
+    }
+    chainAnchorElement.appendChild(option);
+  });
+  const wanted = selectedId === undefined || selectedId === null ? "" : String(selectedId);
+  chainAnchorElement.value = candidates.some((q) => String(q.createdAt) === wanted && hasTime(q)) ? wanted : "";
+}
+
+// What the quest would get right now, or null: { startMin, endMin }
+function getChainPreview() {
+  const v = readChainForm();
+  if (v.anchorId === null || !Number.isFinite(v.gap)) return null;
+  const anchor = quests.find((q) => q.createdAt === v.anchorId);
+  if (!anchor) return null;
+  const startMin = clockToMinutes(anchor.startTime);
+  if (startMin === null) return null;
+  return chainedTimesFromAnchor(
+    { startMin, endMin: clockToMinutes(anchor.endTime) },
+    { mode: v.mode, gapMin: v.gap, ...chainEndRule(v) },
+  );
+}
+
+function updateChainPreview() {
+  if (!chainPreviewElement) return;
+  const p = getChainPreview();
+  if (!p) {
+    const anyTimed = chainAnchorElement && [...chainAnchorElement.options].some((o) => o.value !== "" && !o.disabled);
+    chainPreviewElement.textContent = anyTimed
+      ? ""
+      : "None of your other quests has a start time yet. Give the quest you want to follow a start time first, then come back.";
+    return;
+  }
+  chainPreviewElement.textContent = `Right now this quest would start at ${formatTime(minutesToClock(p.startMin))}` +
+    (p.endMin !== null ? ` and end at ${formatTime(minutesToClock(p.endMin))}` : " and have no end time") +
+    ". If the other quest moves, this one moves with it.";
+  if (p.note) {
+    chainPreviewElement.textContent += p.note === "end-before-start"
+      ? " ⚠️ That end time is not after the start."
+      : " ⚠️ That goes past midnight.";
+  }
+}
+
+function showChainError(message) {
+  if (!chainErrorElement) return;
+  chainErrorElement.textContent = message;
+  chainErrorElement.hidden = !message;
+}
+
+// Returns a message if the chain settings are not good, or "" if fine (or not chained)
+function getChainProblem() {
+  if (!isChainedMode()) return "";
+  const v = readChainForm();
+  if (v.anchorId === null) return "Pick the quest this one follows.";
+  const anchor = quests.find((q) => q.createdAt === v.anchorId);
+  if (!anchor) return "That quest no longer exists. Pick another one.";
+  if (editingQuest && (anchor === editingQuest || chainFollowsQuest(anchor, editingQuest.createdAt))) {
+    return "That would make a circle (the other quest already follows this one).";
+  }
+  if (anchor.noTime || clockToMinutes(anchor.startTime) === null) {
+    return "The quest it follows needs a time.";
+  }
+  if (!Number.isInteger(v.gap) || v.gap < 0 || v.gap > 1439) {
+    return "The gap must be a whole number of minutes from 0 to 1439.";
+  }
+  if (v.endMode === "length" && (!Number.isInteger(v.duration) || v.duration < 1 || v.duration > 1439)) {
+    return "Type how many minutes it lasts (a whole number from 1 to 1439), or pick another way for it to end.";
+  }
+  if (v.endMode === "time" && v.mode === "before") {
+    return "A quest that comes before another one can't have a set end time. Use minutes, or no end time.";
+  }
+  if (v.endMode === "time" && clockToMinutes(v.endClock) === null) {
+    return "Pick the time it ends.";
+  }
+  const p = getChainPreview();
+  if (p && p.note === "end-before-start") {
+    return `The end time must be after the quest starts. With these settings it would start at ${formatTime(minutesToClock(p.startMin))}.`;
+  }
+  if (p && p.note === "past-midnight") {
+    return "That would go past midnight. Use a smaller gap or fewer minutes.";
+  }
+  return "";
+}
+
+// Shows only the end option that is chosen, and explains it
+function updateChainEndUI() {
+  const v = readChainForm();
+  if (chainEndModeElement) {
+    // a quest that comes BEFORE another one can't have a fixed end time (its end follows from the gap)
+    const timeOption = [...chainEndModeElement.options].find((o) => o.value === "time");
+    if (timeOption) timeOption.disabled = v.mode === "before";
+    if (v.mode === "before" && chainEndModeElement.value === "time") chainEndModeElement.value = "length";
+  }
+  const endMode = chainEndModeElement ? chainEndModeElement.value : "none";
+  if (chainLengthRow) chainLengthRow.hidden = endMode !== "length";
+  if (chainEndClockRow) chainEndClockRow.hidden = endMode !== "time";
+  if (chainEndHintElement) {
+    const hints = {
+      none: "Quests that follow this one will count from when it starts.",
+      length: v.mode === "before"
+        ? "It will end that many minutes before the other quest starts."
+        : "Example: 45 means a quest that starts at 6:06 AM ends at 6:51 AM.",
+      time: "It always ends at this time, even if its start moves. The end must be after the start.",
+    };
+    chainEndHintElement.textContent = hints[endMode] || "";
+  }
+}
+
+function updateTimingUI() {
+  const chained = isChainedMode();
+  if (chainContainer) chainContainer.hidden = !chained;
+  if (fixedTimeContainer) fixedTimeContainer.hidden = chained;
+  if (chained) {
+    // A chained quest always has a real time, so it can't be Anytime
+    if (noTimeBox) noTimeBox.checked = false;
+    if (!chainAnchorElement.options.length) refreshChainAnchorOptions(null);
+    updateChainEndUI();
+    updateChainPreview();
+  } else {
+    showChainError("");
+  }
+  updateTimeInputsLock();
+}
+
+if (questTimingModeElement) {
+  questTimingModeElement.addEventListener("change", () => {
+    if (isChainedMode()) refreshChainAnchorOptions(null);
+    updateTimingUI();
+  });
+}
+[chainAnchorElement, chainModeElement, chainGapElement, chainEndModeElement, chainDurationElement, chainEndClockElement].forEach((el) => {
+  if (el) {
+    const refresh = () => { updateChainEndUI(); updateChainPreview(); };
+    el.addEventListener("input", refresh);
+    el.addEventListener("change", refresh);
+  }
+});
+
+// =====================================================
 // MUST DO - needs a first small action and a start + end time
 // =====================================================
 
@@ -249,6 +544,12 @@ function getMustDoProblem() {
   if (!questMustDoElement || !questMustDoElement.checked) return "";
   if (!questFirstActionElement.value.trim()) {
     return "Type the small first action (for example: open the zyBook).";
+  }
+  if (isChainedMode()) {
+    if (readChainForm().endMode === "none") {
+      return "A must-do quest needs an end: pick 'It lasts a set number of minutes' or 'It ends at a set time'.";
+    }
+    return "";
   }
   if (!questStartTimeElement.value || !questEndTimeElement.value) {
     return "A must-do quest needs a start time and an end time.";
@@ -400,6 +701,9 @@ function migrateQuests() {
     }
     if (typeof quest.mustDo !== "boolean") { quest.mustDo = false; changed = true; }
     if (typeof quest.firstAction !== "string") { quest.firstAction = ""; changed = true; }
+    if (typeof quest.hiddenUntil !== "string") { quest.hiddenUntil = ""; changed = true; }
+    if (quest.completedAt === undefined) { quest.completedAt = null; changed = true; }
+    if (quest.startedAt === undefined) { quest.startedAt = null; changed = true; }
 
 
     if (quest.completed === true) {
@@ -1051,7 +1355,7 @@ function renderQuests() {
       continue;
     }
 
-    if (!isQuestScheduledToday(quest)) {
+    if (!isQuestScheduledToday(quest) || isQuestHidden(quest)) {
       const li = createQuestElement(quest);
       notTodayQuestList.appendChild(li);
       continue;
@@ -1098,6 +1402,9 @@ function createQuestElement(quest) {
   }
   if (cancelledToday) {
     li.classList.add("cancelled-today");
+  }
+  if (isQuestHidden(quest)) {
+    li.classList.add("hidden-until");
   }
 
   /* Destructuring list */
@@ -1171,7 +1478,10 @@ function createQuestElement(quest) {
     info += `⏳ <span class="countdown" data-next-review="${quest.nextReview}">${formatTimeLeft(quest.nextReview)}</span>`;
   }
 
-  if (isQuestPausedFromHome(quest)) {
+  if (isQuestHidden(quest)) {
+    if (info) info += "<br>";
+    info += `⏸ Hidden until ${formatDate(quest.hiddenUntil)}`;
+  } else if (isQuestPausedFromHome(quest)) {
     if (info) info += "<br>";
     info += `⏸ Hidden from Home until ${formatDate(getAdaptivePausedUntil())}`;
   }
@@ -1184,6 +1494,30 @@ function createQuestElement(quest) {
   if (quest.mustDo) {
     if (info) info += "<br>";
     info += "⚠️ Must do" + (quest.firstAction ? ": " + escapeQuestText(quest.firstAction) : "");
+  }
+
+  if (isChainedQuest(quest)) {
+    const anchorQuest = quests.find((q) => String(q.createdAt) === String(quest.anchor.questId));
+    const anchorName = anchorQuest ? escapeQuestText(anchorQuest.name) : "(deleted quest)";
+    if (info) info += "<br>";
+    if (quest.anchor.mode === "before") {
+      info += `🔗 Comes ${Math.round(Number(quest.anchor.gapMin)) || 0} min before ${anchorName} starts`;
+    } else if (quest.anchor.mode === "after") {
+      info += `🔗 Comes ${Math.round(Number(quest.anchor.gapMin)) || 0} min after ${anchorName} ends`;
+    } else {
+      const offset = Math.round(Number(quest.anchor.offsetMin)) || 0;
+      info += `🔗 ${Math.abs(offset)} min ${offset < 0 ? "before" : "after"} the ${quest.anchor.edge === "start" ? "start" : "end"} of ${anchorName}`;
+    }
+    const warnings = {
+      missing: "The quest it follows was deleted. Keeping its last time.",
+      loop: "Quests follow each other in a circle. Keeping its last time.",
+      "anchor-no-time": "The quest it follows has no time. Keeping its last time.",
+      "end-before-start": "Its set end time is not after its new start time, so it has no end time for now. Edit it.",
+      "past-midnight": "It would pass midnight, so its time was cut at midnight.",
+    };
+    if (quest.anchorWarning && warnings[quest.anchorWarning]) {
+      info += `<br><span class="chain-warning">⚠️ ${warnings[quest.anchorWarning]}</span>`;
+    }
   }
 
   // Show repeat days if weekly
@@ -1292,10 +1626,23 @@ function createQuestElement(quest) {
     if (!confirm(`Delete "${quest.name}"? This can't be undone.`)) return;
     quests = quests.filter((q) => q !== quest);
     saveQuests();
+    resolveChainedQuests(); // quests that followed it get a warning and keep their last time
     renderQuests();
   };
 
+  const hideBtn = document.createElement("button");
+  hideBtn.textContent = isQuestHidden(quest) ? "Unhide" : "Hide";
+  hideBtn.onclick = (e) => {
+    e.stopPropagation();
+    if (isQuestHidden(quest)) {
+      unhideQuest(quest);
+    } else {
+      hideQuestPrompt(quest);
+    }
+  };
+
   buttons.appendChild(edit);
+  buttons.appendChild(hideBtn);
   buttons.appendChild(del);
 
   if (!completed) {
@@ -1367,6 +1714,13 @@ function createQuestObject() {
 
   const isEditing = editingQuest !== null;
 
+  // Chained: the times come from the quest it follows (the resolver keeps them up to date)
+  const chainForm = isChainedMode() ? readChainForm() : null;
+  const chainTimes = chainForm ? getChainPreview() : null;
+  const chainRule = chainForm && chainTimes
+    ? { questId: chainForm.anchorId, mode: chainForm.mode, gapMin: chainForm.gap, ...chainEndRule(chainForm), allowPastEleven: chainForm.allowLate }
+    : null;
+
   // Generate a random color or use existing
   const defaultColors = [
     "#1a73e8",
@@ -1387,8 +1741,10 @@ function createQuestObject() {
     difficulty: questDifficultyElement.value,
     recurring: questRecurringElement.value,
     repeatDays: selectedDays,
-    startTime: noTimeBox && noTimeBox.checked ? "" : questStartTimeElement.value,
-    endTime: noTimeBox && noTimeBox.checked ? "" : questEndTimeElement.value,
+    startTime: chainTimes ? minutesToClock(chainTimes.startMin) : (noTimeBox && noTimeBox.checked ? "" : questStartTimeElement.value),
+    endTime: chainTimes ? (chainTimes.endMin === null ? "" : minutesToClock(chainTimes.endMin)) : (noTimeBox && noTimeBox.checked ? "" : questEndTimeElement.value),
+    anchor: chainRule,
+    anchorWarning: "",
     dueDate: questDueDateElement.value,
     priority: questPriority.value,
     section: currentSection,
@@ -1406,7 +1762,7 @@ function createQuestObject() {
     notes: questNotesElement ? questNotesElement.value.trim() : "",
     interval: isEditing ? editingQuest.interval : 0,
     nextReview: isEditing ? editingQuest.nextReview : null,
-    noTime: noTimeBox ? noTimeBox.checked : false,
+    noTime: chainRule ? false : (noTimeBox ? noTimeBox.checked : false),
     remindInQuiet: questRemindInQuietElement
       ? questRemindInQuietElement.checked
       : (isEditing ? !!editingQuest.remindInQuiet : false),
@@ -1415,6 +1771,7 @@ function createQuestObject() {
       : (isEditing ? (editingQuest.repeatEveryDays || 0) : 0),
     nextDue: isEditing ? (editingQuest.nextDue || null) : null,
     ongoingOn: isEditing ? (editingQuest.ongoingOn || null) : null,
+    hiddenUntil: isEditing ? (editingQuest.hiddenUntil || "") : "",
     mustDo: questMustDoElement ? questMustDoElement.checked : false,
     firstAction: questMustDoElement && questMustDoElement.checked && questFirstActionElement
       ? questFirstActionElement.value.trim()
@@ -1434,6 +1791,15 @@ function resetQuestForm() {
   questDueDateElement.value = "";
   noTimeBox.checked = false;
   updateTimeInputsLock();
+  if (questTimingModeElement) questTimingModeElement.value = "fixed";
+  if (chainModeElement) chainModeElement.value = "after";
+  if (chainGapElement) chainGapElement.value = 10;
+  if (chainEndModeElement) chainEndModeElement.value = "none";
+  if (chainDurationElement) chainDurationElement.value = 30;
+  if (chainEndClockElement) chainEndClockElement.value = "";
+  if (chainAllowLateElement) chainAllowLateElement.checked = false;
+  if (chainAnchorElement) chainAnchorElement.innerHTML = "";
+  updateTimingUI();
 
   // Clear repeat day checkboxes
   document
@@ -1494,6 +1860,36 @@ function startEditingQuest(quest) {
   questStartTimeElement.value = quest.startTime || "";
   questEndTimeElement.value = quest.endTime || "";
   updateTimeInputsLock();
+  if (questTimingModeElement) {
+    if (isChainedQuest(quest)) {
+      questTimingModeElement.value = "chained";
+      refreshChainAnchorOptions(quest.anchor.questId);
+      const length = Number(quest.anchor.durationMin) > 0 ? Number(quest.anchor.durationMin) : 0;
+      let mode = quest.anchor.mode;
+      let gap = Number(quest.anchor.gapMin) || 0;
+      if (mode !== "after" && mode !== "before") {
+        // older rule: edge + offset. Closest new choice.
+        const offset = Number(quest.anchor.offsetMin) || 0;
+        if (quest.anchor.edge === "start" && offset <= 0) {
+          mode = "before";
+          gap = Math.max(0, -offset - length);
+        } else {
+          mode = "after";
+          gap = Math.abs(offset);
+        }
+      }
+      if (chainModeElement) chainModeElement.value = mode;
+      if (chainGapElement) chainGapElement.value = gap;
+      if (chainDurationElement) chainDurationElement.value = length > 0 ? length : 30;
+      const hasClock = mode === "after" && clockToMinutes(quest.anchor.endClock) !== null;
+      if (chainEndClockElement) chainEndClockElement.value = hasClock ? quest.anchor.endClock : "";
+      if (chainEndModeElement) chainEndModeElement.value = hasClock ? "time" : (length > 0 ? "length" : "none");
+      if (chainAllowLateElement) chainAllowLateElement.checked = !!quest.anchor.allowPastEleven;
+    } else {
+      questTimingModeElement.value = "fixed";
+    }
+    updateTimingUI();
+  }
   questDueDateElement.value = quest.dueDate || "";
   questPriority.value = quest.priority;
   currentSection = quest.section;
@@ -1524,6 +1920,14 @@ if (addQuestBtn) {
       return;
     }
 
+    const chainProblem = getChainProblem();
+    if (chainProblem) {
+      showChainError(chainProblem);
+      currentStep = 3;
+      showStep(currentStep);
+      return;
+    }
+
     const mustDoProblem = getMustDoProblem();
     if (mustDoProblem) {
       showMustDoError(mustDoProblem);
@@ -1551,6 +1955,7 @@ if (addQuestBtn) {
     }
 
     saveQuests();
+    resolveChainedQuests(); // quests that follow this one (or the one it follows) update now
     resetQuestForm();
     renderQuests();
     closeWizard();
@@ -1577,6 +1982,10 @@ function completeQuest(quest) {
   quest.status = "completed";
   quest.completed = true;
   quest.completedOn = getTodayString();
+  // Exact moments, used by chained quests: when it was completed, and when he really
+  // started it (the moment he tapped Ongoing, or null if he never did)
+  quest.completedAt = Date.now();
+  quest.startedAt = typeof quest.ongoingOn === "number" ? quest.ongoingOn : null;
   quest.ongoingOn = null;
 
   if (quest.recurring === "custom") {
@@ -1595,6 +2004,7 @@ function completeQuest(quest) {
 
   giveQuestXP(quest);
   saveQuests();
+  resolveChainedQuests(); // quests that follow this one slide or pull earlier, reminders are re-planned
   scheduleQuestNotification();
   renderQuests();
 
@@ -1667,6 +2077,260 @@ function cancelQuest(quest) {
 // While it is ongoing it sends no reminders. ongoingOn holds the time it was set.
 // =====================
 
+// The exact time a quest was completed TODAY (ms), or null. completedAt is only trusted
+// together with completedOn, because the daily reset un-completes quests but leaves the
+// old completedAt behind.
+function getCompletedAtToday(quest) {
+  if (!quest || !quest.completed) return null;
+  if (quest.completedOn !== getTodayDateKey()) return null;
+  return typeof quest.completedAt === "number" ? quest.completedAt : null;
+}
+
+// Same idea for the real start: only counts if the quest was completed today
+function getStartedAtToday(quest) {
+  if (getCompletedAtToday(quest) === null) return null;
+  return typeof quest.startedAt === "number" ? quest.startedAt : null;
+}
+
+// =====================================================
+// CHAINED QUESTS (start relative to another quest)
+// quest.anchor = { questId, mode, gapMin, durationMin, endClock }
+//   questId     createdAt of the quest it follows
+//   mode        "after"  = starts gapMin minutes after the anchor ENDS
+//               "before" = ENDS gapMin minutes before the anchor STARTS
+//               (both can never overlap the anchor)
+//   gapMin      minutes between the two quests
+//   durationMin how many minutes this quest lasts (null = not used)
+//   endClock    "HH:MM" fixed end time (null = not used; only with mode "after").
+//               Neither durationMin nor endClock = no end time.
+//   allowPastEleven true = the quest may be pushed later than 11 PM (default: never)
+// REAL TIMES: when the quest it follows was completed today, "after it ends" counts from
+// the real completion time (quest.completedAt), so the chain slides later or pulls earlier.
+//   - never moves a quest to a time that is already in the past (2 min of slack)
+//   - never pushes a quest later than 11 PM (unless allowPastEleven, or its planned time already was)
+//   - a quest that is already completed is not moved
+//   - a skipped or not-yet-completed anchor means the planned time is used
+// Soft problems (times still applied, quest.anchorWarning explains): "end-before-start"
+// (the fixed end is not after the new start, so it has no end for now) and
+// "past-midnight" (the time was cut at 00:00 / 23:59).
+// Older rules without a mode used { edge, offsetMin } and still work.
+// The resolver writes the computed times into the quest's normal startTime and
+// endTime, so Home, reminders and the Quests page work unchanged.
+// This step uses PLANNED times only. If the anchor has no end time (prayers),
+// its "end" is its start. Times stay inside the same day (00:00 to 23:59).
+// If something is wrong the quest keeps its own last times and gets
+// quest.anchorWarning: "missing" (anchor deleted), "loop" (quests follow each
+// other in a circle) or "anchor-no-time" (anchor has no time).
+// =====================================================
+
+function isChainedQuest(quest) {
+  return !!quest && !!quest.anchor && typeof quest.anchor === "object" &&
+    quest.anchor.questId !== undefined && quest.anchor.questId !== null;
+}
+
+function clockToMinutes(text) {
+  if (typeof text !== "string" || !/^\d{1,2}:\d{2}$/.test(text)) return null;
+  const [h, m] = text.split(":").map(Number);
+  if (h > 23 || m > 59) return null;
+  return h * 60 + m;
+}
+
+function minutesToClock(minutes) {
+  const m = Math.min(1439, Math.max(0, Math.round(minutes)));
+  return `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
+}
+
+// The arithmetic of one rule: anchorTimes = {startMin, endMin|null}, rule = the quest's anchor.
+// Gives back {startMin, endMin|null}.
+function chainedTimesFromAnchor(anchorTimes, rule, forceStart) {
+  if (rule.mode === "after" || rule.mode === "before") {
+    const gap = Math.max(0, Math.round(Number(rule.gapMin)) || 0);
+    const clockEnd = rule.mode === "after" ? clockToMinutes(rule.endClock) : null;
+    const length = clockEnd === null ? Math.max(0, Math.round(Number(rule.durationMin)) || 0) : 0;
+    let start;
+    if (rule.mode === "after") {
+      // after the anchor's end (a prayer has no end, so its start counts)
+      start = (anchorTimes.endMin !== null ? anchorTimes.endMin : anchorTimes.startMin) + gap;
+    } else {
+      start = anchorTimes.startMin - gap - length;
+    }
+    if (forceStart !== undefined) start = forceStart; // used by the 11 PM limit
+    let note = null;
+    if (start < 0 || start > 1439) note = "past-midnight";
+    const startMin = Math.min(1439, Math.max(0, start));
+    let endMin = null;
+    if (clockEnd !== null) {
+      if (clockEnd > startMin) endMin = clockEnd;
+      else note = note || "end-before-start";
+    } else if (length > 0) {
+      if (startMin + length > 1439) note = note || "past-midnight";
+      endMin = Math.min(1439, startMin + length);
+      if (endMin <= startMin) endMin = null;
+    }
+    return { startMin, endMin, note };
+  }
+  const edge = rule.edge === "end"
+    ? (anchorTimes.endMin !== null ? anchorTimes.endMin : anchorTimes.startMin)
+    : anchorTimes.startMin;
+  const offset = Math.round(Number(rule.offsetMin)) || 0;
+  const startMin = Math.min(1439, Math.max(0, edge + offset));
+  const duration = Math.round(Number(rule.durationMin));
+  let endMin = duration > 0 ? Math.min(1439, startMin + duration) : null;
+  if (endMin !== null && endMin <= startMin) endMin = null;
+  return { startMin, endMin };
+}
+
+// Pure function: works out the planned times of every chained quest in the list.
+// Returns { times: Map(id -> {startMin, endMin}), problems: { id: "missing"|"loop"|"anchor-no-time" } }
+// opts (optional, for REAL times): { actualEnd: Map(id -> minute of day it was completed today),
+// nowMin: minute of day right now }. Without opts only planned times are used.
+function computeChainedTimes(list, opts) {
+  const actualEnd = (opts && opts.actualEnd) || new Map();
+  const nowMin = opts && Number.isFinite(opts.nowMin) ? opts.nowMin : null;
+  const useActuals = actualEnd.size > 0 && nowMin !== null;
+  const byId = new Map();
+  list.forEach((q) => byId.set(String(q.createdAt), q));
+
+  const times = new Map();
+  const plannedTimes = new Map(); // what the times would be without any real completion times
+  const problems = {};
+  const notes = {}; // soft problems: the times are still applied
+  const state = new Map(); // id -> "visiting" | "done"
+  const stack = [];
+
+  function own(q) {
+    const startMin = clockToMinutes(q.startTime);
+    if (startMin === null) return null;
+    const endMin = clockToMinutes(q.endTime);
+    return { startMin, endMin };
+  }
+
+  function resolve(q) {
+    const id = String(q.createdAt);
+    if (state.get(id) === "done") return times.get(id) || null;
+
+    if (!isChainedQuest(q) || q.noTime) {
+      state.set(id, "done");
+      const t = own(q);
+      times.set(id, t);
+      plannedTimes.set(id, t);
+      return t;
+    }
+
+    state.set(id, "visiting");
+    stack.push(id);
+
+    const anchor = byId.get(String(q.anchor.questId));
+    let result;
+
+    if (!anchor) {
+      problems[id] = "missing";
+      result = own(q);
+    } else if (state.get(String(anchor.createdAt)) === "visiting") {
+      // Circle: everybody from the anchor up to this quest keeps their own times
+      const at = stack.indexOf(String(anchor.createdAt));
+      stack.slice(at).forEach((loopId) => { problems[loopId] = "loop"; });
+      result = own(q);
+    } else {
+      const anchorTimes = resolve(anchor);
+      if (problems[id] === "loop") {
+        result = own(q);
+      } else if (!anchorTimes) {
+        problems[id] = "anchor-no-time";
+        result = own(q);
+      } else {
+        const aId = String(anchor.createdAt);
+        const aPlanned = plannedTimes.get(aId) || anchorTimes;
+        const planned = chainedTimesFromAnchor(aPlanned, q.anchor);
+        plannedTimes.set(id, planned);
+        result = planned;
+
+        if (useActuals && actualEnd.has(id)) {
+          // already completed today: its times stay exactly as they are
+          const stored = own(q);
+          if (stored) result = stored;
+        } else if (useActuals) {
+          // The anchor as it really is: its real end if it was completed today
+          const aView = {
+            startMin: anchorTimes.startMin,
+            endMin: actualEnd.has(aId) ? actualEnd.get(aId) : anchorTimes.endMin,
+          };
+          let cand = chainedTimesFromAnchor(aView, q.anchor);
+          if (cand.startMin !== planned.startMin || cand.endMin !== planned.endMin) {
+            // 11 PM limit: never pushed later than 11 PM, unless allowed or the plan already was
+            const cap = q.anchor.allowPastEleven ? 1439 : Math.max(planned.startMin, 23 * 60);
+            const wantedStart = cand.startMin; // the time before the 11 PM limit is applied
+            if (cand.startMin > cap) cand = chainedTimesFromAnchor(aView, q.anchor, cap);
+            // never move to a time that is already in the past (2 min of slack), unless it is already there
+            // (checked on the wanted time, so the 11 PM limit itself never counts as "moving to the past")
+            const stored = own(q);
+            const alreadyThere = stored && stored.startMin === cand.startMin;
+            if (wantedStart < nowMin - 2 && !alreadyThere) {
+              cand = planned;
+            }
+            result = cand;
+          }
+        }
+        if (result.note) notes[id] = result.note;
+      }
+    }
+
+    stack.pop();
+    state.set(id, "done");
+    times.set(id, result);
+    return result;
+  }
+
+  list.forEach((q) => resolve(q));
+  return { times, problems, notes };
+}
+
+// Writes the computed times into the chained quests. Saves only if something changed.
+// Returns true when it changed something.
+function resolveChainedQuests() {
+  if (!Array.isArray(quests) || !quests.some(isChainedQuest)) return false;
+
+  // Real completion times of today (minute of the day), so chains follow what really happened
+  const actualEnd = new Map();
+  for (const q of quests) {
+    const at = getCompletedAtToday(q);
+    if (at !== null) {
+      const d = new Date(at);
+      actualEnd.set(String(q.createdAt), d.getHours() * 60 + d.getMinutes());
+    }
+  }
+  const nowDate = new Date();
+  const { times, problems, notes } = computeChainedTimes(quests, {
+    actualEnd,
+    nowMin: nowDate.getHours() * 60 + nowDate.getMinutes(),
+  });
+  let changed = false;
+
+  for (const quest of quests) {
+    if (!isChainedQuest(quest) || quest.noTime) continue;
+    const id = String(quest.createdAt);
+    const warning = problems[id] || notes[id] || "";
+    if ((quest.anchorWarning || "") !== warning) {
+      quest.anchorWarning = warning;
+      changed = true;
+    }
+    if (problems[id]) continue; // hard problem: keep the last good times
+
+    const t = times.get(id);
+    if (!t) continue;
+    const start = minutesToClock(t.startMin);
+    const end = t.endMin === null ? "" : minutesToClock(t.endMin);
+    if (quest.startTime !== start) { quest.startTime = start; changed = true; }
+    if ((quest.endTime || "") !== end) { quest.endTime = end; changed = true; }
+  }
+
+  if (changed) {
+    saveQuests();
+    if (typeof renderQuests === "function") renderQuests();
+  }
+  return changed;
+}
+
 function isQuestOngoing(quest) {
   return !!quest && typeof quest.ongoingOn === "number" && !quest.completed;
 }
@@ -1711,8 +2375,100 @@ function isAdaptivePaused() {
 }
 
 function isQuestPausedFromHome(quest) {
-  return !!quest && !!quest.adaptive && isAdaptivePaused();
+  if (!quest) return false;
+  return isQuestHidden(quest) || (!!quest.adaptive && isAdaptivePaused());
 }
+
+// =====================
+// HIDE QUEST UNTIL A DATE
+// quest.hiddenUntil is "" (not hidden) or "YYYY-MM-DD" = the FIRST day the quest
+// comes back. It comes back by itself, nothing has to be undone. While hidden it
+// stays off Home, sends no reminders, and sits in the "Not today" list on the
+// Quests page, where it can still be completed, edited or unhidden.
+// =====================
+
+function isQuestHidden(quest, dateKey) {
+  if (!quest || typeof quest.hiddenUntil !== "string" || quest.hiddenUntil === "") return false;
+  // "YYYY-MM-DD" text compares correctly as plain text
+  return (dateKey || getTodayDateKey()) < quest.hiddenUntil;
+}
+
+function getHideUntilKey(days) {
+  const d = new Date();
+  d.setHours(0, 0, 0, 0);
+  d.setDate(d.getDate() + days);
+  return getDateString(d);
+}
+
+// Reads a number of days from a prompt answer. Returns 0 when it is not a good answer.
+function parseHideDays(answer) {
+  if (answer === null || answer === undefined) return 0;
+  const text = String(answer).trim();
+  if (!/^\d+$/.test(text)) return 0;
+  const days = Number(text);
+  return days >= 1 && days <= 365 ? days : 0;
+}
+
+function hideQuestPrompt(quest) {
+  const answer = prompt(`Hide "${quest.name}" for how many days? (1 to 365)`, "7");
+  if (answer === null) return; // cancelled
+  const days = parseHideDays(answer);
+  if (days === 0) {
+    alert("Please type a whole number from 1 to 365.");
+    return;
+  }
+  quest.hiddenUntil = getHideUntilKey(days);
+  saveQuests();
+  scheduleQuestNotification();
+  renderQuests();
+}
+
+function unhideQuest(quest) {
+  quest.hiddenUntil = "";
+  saveQuests();
+  scheduleQuestNotification();
+  renderQuests();
+}
+
+function hideSectionPrompt() {
+  const list = quests.filter((q) => q.section === currentSection);
+  if (list.length === 0) {
+    alert(`There are no quests in "${currentSection}".`);
+    return;
+  }
+  const answer = prompt(`Hide all ${list.length} quests in "${currentSection}" for how many days? (1 to 365)`, "7");
+  if (answer === null) return;
+  const days = parseHideDays(answer);
+  if (days === 0) {
+    alert("Please type a whole number from 1 to 365.");
+    return;
+  }
+  const until = getHideUntilKey(days);
+  list.forEach((q) => { q.hiddenUntil = until; });
+  saveQuests();
+  scheduleQuestNotification();
+  renderQuests();
+  closeManageSections();
+}
+
+function unhideSection() {
+  const list = quests.filter((q) => q.section === currentSection && q.hiddenUntil);
+  if (list.length === 0) {
+    alert(`No hidden quests in "${currentSection}".`);
+    return;
+  }
+  if (!confirm(`Unhide ${list.length} quests in "${currentSection}"?`)) return;
+  list.forEach((q) => { q.hiddenUntil = ""; });
+  saveQuests();
+  scheduleQuestNotification();
+  renderQuests();
+  closeManageSections();
+}
+
+const hideSectionBtn = document.getElementById("hideSectionBtn");
+const unhideSectionBtn = document.getElementById("unhideSectionBtn");
+if (hideSectionBtn) hideSectionBtn.onclick = hideSectionPrompt;
+if (unhideSectionBtn) unhideSectionBtn.onclick = unhideSection;
 
 function reviveDueQuests() {
   let changed = false;
@@ -2175,6 +2931,7 @@ function getBacklogQuests() {
 
   return quests.filter((quest) => {
     if (quest.completed) return false;
+    if (isQuestHidden(quest)) return false;
     if (!quest.dueDate) return false;
 
     const [year, month, day] = quest.dueDate.split("-").map(Number);
@@ -2271,6 +3028,12 @@ if (wizardBack && wizardNext && wizardCancel) {
   })
   wizardNext.addEventListener("click", () => {
     if (currentStep === 3) {
+      const chainProblem = getChainProblem();
+      if (chainProblem) {
+        showChainError(chainProblem);
+        return;
+      }
+      showChainError("");
       const problem = getMustDoProblem();
       if (problem) {
         showMustDoError(problem);
@@ -2290,10 +3053,26 @@ if (wizardBack && wizardNext && wizardCancel) {
   })
 }
 
+function getTimingSummary() {
+  if (isChainedMode()) {
+    const v = readChainForm();
+    const anchor = quests.find((q) => q.createdAt === v.anchorId);
+    const p = getChainPreview();
+    const rule = v.mode === "before"
+      ? `comes ${v.gap} min before ${anchor ? escapeQuestText(anchor.name) : "?"} starts`
+      : `comes ${v.gap} min after ${anchor ? escapeQuestText(anchor.name) : "?"} ends`;
+    return p
+      ? `Follows: ${rule} (now ${formatTime(minutesToClock(p.startMin))}${p.endMin !== null ? " - " + formatTime(minutesToClock(p.endMin)) : ""})`
+      : `Follows: ${rule}`;
+  }
+  if (noTimeBox && noTimeBox.checked) return "Anytime (no set time)";
+  return `Start Time: ${formatTime(questStartTimeElement.value)} End Time: ${formatTime(questEndTimeElement.value)}`;
+}
+
 function updateReviewSummary() {
   reviewSummary.innerHTML = `Name: ${questInput.value}
   <br>Category: ${questCategoryElement.value} Difficulty: ${questDifficultyElement.value} Priority: ${questPriority.value}
-  <br>${noTimeBox && noTimeBox.checked ? "Anytime (no set time)" : `Start Time: ${formatTime(questStartTimeElement.value)} End Time: ${formatTime(questEndTimeElement.value)}`}  Due Date: ${formatDate(questDueDateElement.value)} 
+  <br>${getTimingSummary()}  Due Date: ${formatDate(questDueDateElement.value)} 
   <br>Recurring: ${questRecurringElement.value === "custom" ? "every " + (questRepeatEveryElement ? questRepeatEveryElement.value : "?") + " days" : questRecurringElement.value} Streak: ${questStreakEnabledElement.checked ? "yes" : "No"}${questMustDoElement && questMustDoElement.checked ? "<br>⚠️ Must do. First action: " + escapeQuestText(questFirstActionElement.value.trim()) : ""}`
 }
 
@@ -2357,8 +3136,17 @@ function questDebug() {
 function getEarliestQuestReview() {
   let earliest = null
   quests.forEach((quest) => {
-    if (quest.adaptive && quest.nextReview > Date.now() && (earliest === null || quest.nextReview < earliest)) {
-      earliest = quest.nextReview
+    if (quest.adaptive && quest.nextReview > Date.now()) {
+      // A hidden quest is ready on the morning it comes back, not before
+      let readyAt = quest.nextReview
+      if (isQuestHidden(quest)) {
+        const resume = parseDateKey(quest.hiddenUntil)
+        resume.setHours(9, 0, 0, 0)
+        readyAt = Math.max(readyAt, resume.getTime())
+      }
+      if (earliest === null || readyAt < earliest) {
+        earliest = readyAt
+      }
     }
   })
   return earliest
@@ -2522,6 +3310,7 @@ function buildQuestReminders(now, settings) {
     for (let dayOffset = 0; dayOffset <= REMINDER_DAYS_AHEAD; dayOffset++) {
       const date = new Date(now.getFullYear(), now.getMonth(), now.getDate() + dayOffset);
       if (!questRunsOnDate(quest, date, dayOffset)) continue;
+      if (isQuestHidden(quest, getDateString(date))) continue; // hidden on that day: no reminders
 
       if (dayOffset === 0) {
         if (quest.completed || quest.cancelledToday) continue;
@@ -2596,6 +3385,7 @@ function openAnytimeQuestsOn(date, dayOffset) {
   return quests.filter((quest) => {
     if (!quest.noTime || quest.adaptive || quest.isPrayer) return false;
     if (!questRunsOnDate(quest, date, dayOffset)) return false;
+    if (isQuestHidden(quest, getDateString(date))) return false;
     if (dayOffset === 0) return !quest.completed && !quest.cancelledToday;
     // Tomorrow: repeating quests reset overnight, one-time quests don't
     const repeats = quest.recurring === "daily" || quest.recurring === "weekly" || quest.recurring === "custom";
@@ -2638,6 +3428,8 @@ function buildAnytimeSummaries(now, settings) {
 function requestReminderReschedule() {
   clearTimeout(reminderTimer);
   reminderTimer = setTimeout(rescheduleQuestReminders, 1000);
+  // Must do alarms are set by mustdo-alert.js (only loaded on some pages)
+  if (typeof scheduleMustDoAlarms === "function") scheduleMustDoAlarms();
 }
 
 async function rescheduleQuestReminders() {
@@ -2760,6 +3552,7 @@ function initializeQuestSystem() {
     reviveDueQuests();
     runDailyReset();
     loadQuests();
+    resolveChainedQuests();
     updatePrayerQuests();
     updateQuestOrder();
     renderSections();
@@ -2780,6 +3573,7 @@ function initializeQuestSystem() {
       console.log("🔄 New day detected! Running reset...");
       runDailyReset();
       loadQuests();
+      resolveChainedQuests();
       renderQuests();
     }
   }, 60000);
@@ -2802,6 +3596,7 @@ document.addEventListener("dataPulled", (e) => {
     renderSections();
   }
   loadQuests();
+  resolveChainedQuests();
   renderQuests();
   requestReminderReschedule();
 });

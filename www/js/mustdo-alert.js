@@ -85,6 +85,7 @@ function pickMustDoToShow(now) {
   const due = quests
     .filter((q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive && !q.isPrayer)
     .filter((q) => !q.completed && !q.cancelledToday && skips[q.createdAt] !== todayKey)
+    .filter((q) => !isQuestHidden(q)) // hidden quests never alert until their hide date passes
     .filter((q) => questRunsOnDate(q, now, 0))
     .filter((q) => mustDoStartDate(q, now).getTime() <= nowMs)
     .sort((a, b) => mustDoStartDate(a, now) - mustDoStartDate(b, now));
@@ -231,6 +232,7 @@ function handleMustDoAction(action) {
   writeMustDoState(map);
   hideMustDoScreen();
   checkMustDoAlerts();
+  scheduleMustDoAlarms();
 }
 
 // ---- the loop ----
@@ -334,3 +336,110 @@ async function refreshOverlayPermissionRow() {
   });
   refreshOverlayPermissionRow();
 })();
+
+// =====================================================
+// NATIVE ALARMS (Android app only)
+// Tells the phone when to wake Ascend for Must do quests, even when it is closed.
+// The whole list is sent every time and replaces the old one.
+// =====================================================
+
+const MUSTDO_ALARM_DAYS = 2; // today and tomorrow
+const MUSTDO_MAX_ALARMS = 60;
+let mustDoAlarmTimer = null;
+
+// If a time falls in quiet hours (or the grace after), move it to the first minute that does not
+function mustDoPushOutOfQuiet(date, settings) {
+  const d = new Date(date.getTime());
+  for (let i = 0; i < 24 * 60 && mustDoIsQuietNow(d, settings); i++) {
+    d.setMinutes(d.getMinutes() + 1);
+  }
+  return d;
+}
+
+// Every time the phone should wake up: [{ at, questId, name, kind }]
+function computeMustDoAlarms(now) {
+  const settings = getNotifSettings();
+  if (!settings.enabled) return [];
+
+  const nowMs = now.getTime();
+  const todayKey = getTodayDateKey();
+  const skips = readReminderMap("_reminderSkips");
+  const map = readMustDoState();
+  const alarms = [];
+
+  const candidates = quests.filter(
+    (q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive && !q.isPrayer
+  );
+
+  candidates.forEach((quest) => {
+    for (let offset = 0; offset < MUSTDO_ALARM_DAYS; offset++) {
+      const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+      const dayKey = getDateString(day);
+
+      if (isQuestHidden(quest, dayKey)) continue;
+      if (!questRunsOnDate(quest, day, offset)) continue;
+      if (offset === 0 && (quest.completed || quest.cancelledToday || skips[quest.createdAt] === todayKey)) continue;
+
+      const base = {
+        questId: String(quest.createdAt),
+        name: quest.name,
+      };
+
+      // 1) the quest's own start time
+      const start = mustDoStartDate(quest, day);
+      if (start.getTime() > nowMs) {
+        const at = mustDoPushOutOfQuiet(start, settings);
+        alarms.push({ ...base, at: at.getTime(), kind: "start" });
+      }
+
+      // 2) things already waiting today: end of a snooze, the "Still doing it?" check, end of a Yes
+      if (offset === 0) {
+        const rec = map[quest.createdAt];
+        if (rec) {
+          const waits = [];
+          if (rec.snoozedUntil > nowMs) waits.push({ t: rec.snoozedUntil, kind: "snooze" });
+          if (rec.startedAt && rec.checkAt > nowMs) waits.push({ t: rec.checkAt, kind: "checkin" });
+          if (rec.okUntil > nowMs) waits.push({ t: rec.okUntil, kind: "back" });
+          waits.forEach((w) => {
+            const at = mustDoPushOutOfQuiet(new Date(w.t), settings);
+            alarms.push({ ...base, at: at.getTime(), kind: w.kind });
+          });
+        }
+      }
+    }
+  });
+
+  // earliest first, no exact duplicates
+  alarms.sort((a, b) => a.at - b.at);
+  const seen = new Set();
+  return alarms
+    .filter((a) => {
+      const key = a.questId + "|" + a.at + "|" + a.kind;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    })
+    .slice(0, MUSTDO_MAX_ALARMS);
+}
+
+async function sendMustDoAlarmsToPhone() {
+  if (!isNativeApp() || !Array.isArray(quests)) return;
+  const plugin = getOverlayPlugin();
+  if (!plugin || typeof plugin.setMustDoAlarms !== "function") return;
+  try {
+    await plugin.setMustDoAlarms({ alarms: computeMustDoAlarms(mustDoNow()) });
+  } catch (e) {
+    console.error("Could not set Must do alarms:", e);
+  }
+}
+
+// Called often (every quest save, every button); waits a moment so many calls become one
+function scheduleMustDoAlarms() {
+  clearTimeout(mustDoAlarmTimer);
+  mustDoAlarmTimer = setTimeout(sendMustDoAlarmsToPhone, 1500);
+}
+
+window.addEventListener("load", () => setTimeout(scheduleMustDoAlarms, 2500));
+document.addEventListener("visibilitychange", () => {
+  if (!document.hidden) scheduleMustDoAlarms();
+});

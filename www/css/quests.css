@@ -192,6 +192,10 @@ h3 {
   opacity: 0.55;
 }
 
+.hidden-until {
+  opacity: 0.6;
+}
+
 .cancelled-today .quest-title {
   text-decoration: line-through;
 }
@@ -599,4 +603,35 @@ h3 {
 .wizard-error:not([hidden]) {
   color: #f87171;
   font-size: 0.9rem;
+}
+
+/* Chained quests (start relative to another quest) */
+#chainContainer:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px 10px;
+  border-left: 3px solid #3b82f6;
+  background: rgba(59, 130, 246, 0.08);
+  border-radius: 6px;
+}
+
+.chain-row {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.chain-row input[type="number"] {
+  width: 5em;
+}
+
+.chain-preview {
+  color: #93c5fd;
+  font-size: 0.9rem;
+}
+
+.chain-warning {
+  color: #f59e0b;
 }

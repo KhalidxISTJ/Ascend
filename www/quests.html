@@ -65,11 +65,51 @@
             </select>
           </div>
           <div class="wizard-step" data-step="3">
-            <label for="questAnytime">🔕Anytime quest:<input type="checkbox" id="questAnytime"></label>
-            <label for="questStartTime">Start time:</label>
-            <input type="time" id="questStartTime">
-            <label for="questEndTime">End time:</label>
-            <input type="time" id="questEndTime">
+            <label for="questTimingMode">Timing:</label>
+            <select id="questTimingMode">
+              <option value="fixed">Fixed time</option>
+              <option value="chained">Relative to another quest</option>
+            </select>
+            <div id="chainContainer" hidden>
+              <label for="chainAnchor">Follows this quest:</label>
+              <select id="chainAnchor"></select>
+              <label for="chainGap">This quest comes:</label>
+              <div class="chain-row">
+                <input type="number" id="chainGap" min="0" max="1439" step="1" value="10">
+                <span>minutes</span>
+                <select id="chainMode">
+                  <option value="after">after it ends</option>
+                  <option value="before">before it starts</option>
+                </select>
+              </div>
+              <label for="chainEndMode">How does this quest end?</label>
+              <select id="chainEndMode">
+                <option value="none">No end time (I just mark it done)</option>
+                <option value="length">It lasts a set number of minutes</option>
+                <option value="time">It ends at a set time</option>
+              </select>
+              <div id="chainLengthRow" hidden>
+                <label for="chainDuration">Minutes it lasts:</label>
+                <input type="number" id="chainDuration" min="1" max="1439" step="1" value="30">
+              </div>
+              <div id="chainEndClockRow" hidden>
+                <label for="chainEndClock">It ends at:</label>
+                <input type="time" id="chainEndClock">
+              </div>
+              <small id="chainEndHint"></small>
+              <label for="chainAllowLate">Allow it to move past 11 PM<input type="checkbox" id="chainAllowLate"></label>
+              <small>Normally a quest that follows another one is never pushed later than 11 PM, so a late finish does
+                not eat into your sleep.</small>
+              <div id="chainPreview" class="chain-preview"></div>
+              <div id="chainError" class="wizard-error" hidden></div>
+            </div>
+            <div id="fixedTimeContainer">
+              <label for="questAnytime">🔕Anytime quest:<input type="checkbox" id="questAnytime"></label>
+              <label for="questStartTime">Start time:</label>
+              <input type="time" id="questStartTime">
+              <label for="questEndTime">End time:</label>
+              <input type="time" id="questEndTime">
+            </div>
             <label for="questRemindInQuiet">🔔 Remind me even during quiet hours<input type="checkbox"
                 id="questRemindInQuiet"></label>
             <label for="questMustDo">⚠️ Must do<input type="checkbox" id="questMustDo"></label>
@@ -179,6 +219,9 @@
       <div class="manage-tools">
         <h4>Tools</h4>
         <button id="bulkSurahBtn" type="button" class="manage-btn">📖 Add Juz Amma review quests</button>
+        <button id="hideSectionBtn" type="button" class="manage-btn">⏸ Hide all quests in the current section</button>
+        <button id="unhideSectionBtn" type="button" class="manage-btn">▶ Unhide all quests in the current
+          section</button>
       </div>
     </div>
   </div>
