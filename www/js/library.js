@@ -800,11 +800,7 @@
       if (editorContainer) editorContainer.style.display = "none";
       if (folderView) {
         folderView.style.display = "block";
-        folderView.innerHTML = `
-          <div class="folder-view">
-            <h2>This is a folder. Add pages inside it using the "Subpage" button.</h2>
-          </div>
-        `;
+        renderFolderView(folderView, page);
       }
 
       renderPageList();
@@ -845,7 +841,68 @@
     clearHistory();
     saveCurrentState();
     renderPageList();
-    window.quill.focus();
+    // On a phone, focusing the editor opens the keyboard. Only do it with a mouse.
+    if (!window.matchMedia("(pointer: coarse)").matches) {
+      window.quill.focus();
+    }
+  }
+
+  // Lists the pages inside a folder (built with textContent, so any title is safe)
+  function renderFolderView(container, folder) {
+    container.innerHTML = "";
+
+    const wrap = document.createElement("div");
+    wrap.className = "folder-view";
+
+    const children = library.pages.filter((p) => p.parentId === folder.id);
+
+    const head = document.createElement("div");
+    head.className = "folder-view-head";
+    head.textContent =
+      children.length === 0
+        ? "This folder is empty"
+        : `${children.length} ${children.length === 1 ? "page" : "pages"}`;
+    wrap.appendChild(head);
+
+    if (children.length === 0) {
+      const hint = document.createElement("p");
+      hint.className = "empty-folder";
+      hint.textContent = 'Tap "+ Subpage" above to add the first page.';
+      wrap.appendChild(hint);
+    }
+
+    children.forEach((child) => {
+      const item = document.createElement("button");
+      item.type = "button";
+      item.className = "folder-child-item";
+
+      const icon = document.createElement("span");
+      icon.className = "folder-child-icon";
+      icon.textContent = child.isFolder ? "📁" : "📄";
+
+      const name = document.createElement("span");
+      name.className = "folder-child-name";
+      name.textContent = child.title || "Untitled";
+
+      item.appendChild(icon);
+      item.appendChild(name);
+
+      const edited = new Date(child.updatedAt);
+      if (child.updatedAt && !Number.isNaN(edited.getTime())) {
+        const when = document.createElement("span");
+        when.className = "folder-child-date";
+        when.textContent = edited.toLocaleDateString(undefined, {
+          month: "short",
+          day: "numeric",
+        });
+        item.appendChild(when);
+      }
+
+      item.addEventListener("click", () => openPage(child.id));
+      wrap.appendChild(item);
+    });
+
+    container.appendChild(wrap);
   }
 
   function createFolderView() {
@@ -931,6 +988,7 @@
       newFolderBtn.addEventListener("click", function (event) {
         event.preventDefault();
         const title = prompt("Enter folder name:", "");
+        if (!title || !title.trim()) return; // cancelled or empty
         const selected = getSelectedPage();
         let parentId = null;
 

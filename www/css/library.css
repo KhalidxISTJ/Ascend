@@ -842,3 +842,197 @@
     flex-wrap: wrap;
   }
 }
+
+
+/* =====================================================
+   REDESIGN (dark glass chrome, light writing paper)
+   Overrides the rules above. Keep this block last.
+===================================================== */
+
+.library-layout {
+  grid-template-columns: 290px minmax(0, 1fr);
+  min-height: calc(100vh - 150px);
+  border: 1px solid #2d3548;
+  border-radius: 18px;
+  background: rgba(255, 255, 255, 0.04);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+}
+
+/* the page background image ends at the viewport; keep the area below dark too */
+html { background-color: var(--bg-bottom, #0f1220); }
+
+/* ---- sidebar ---- */
+.library-sidebar {
+  padding: 18px 12px;
+  border-right: 1px solid #2d3548;
+  background: rgba(15, 18, 32, 0.55);
+  max-height: none;
+  min-height: calc(100vh - 150px);
+}
+
+.library-sidebar-header { margin-bottom: 14px; padding: 0 6px; }
+
+.library-sidebar-header h2 {
+  -webkit-text-stroke: 0;
+  text-align: left;
+  color: #9ca3af;
+  opacity: 1;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1.2px;
+}
+
+.library-sidebar-header button,
+.library-sidebar-header-actions button {
+  padding: 6px 12px;
+  border: 1px solid rgba(108, 123, 255, 0.45);
+  border-radius: 9px;
+  background: rgba(108, 123, 255, 0.16);
+  color: #c7ccff;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 1;
+  cursor: pointer;
+  transition: background 0.15s, transform 0.15s;
+}
+.library-sidebar-header button:hover,
+.library-sidebar-header-actions button:hover {
+  background: rgba(108, 123, 255, 0.3);
+  opacity: 1;
+}
+
+.library-section-header { color: #e5e7eb; }
+.library-section-header:hover { background: rgba(255, 255, 255, 0.07); }
+.library-section-toggle { color: #9ca3af; }
+.library-section-count { color: #cbd5e1; background: rgba(255, 255, 255, 0.1); opacity: 0.8; }
+.library-section-actions button { color: #e5e7eb; }
+.library-section-actions button:hover { background: rgba(255, 255, 255, 0.12); }
+.library-section-pages.drag-over { background: rgba(108, 123, 255, 0.1); border-color: rgba(108, 123, 255, 0.5); }
+
+.library-page-item {
+  color: #cbd5e1;
+  border-radius: 10px;
+  padding: 9px 12px;
+}
+.library-page-item:hover { background: rgba(255, 255, 255, 0.07); color: #fff; transform: none; }
+.library-page-item.active {
+  background: rgba(108, 123, 255, 0.2);
+  color: #fff;
+  font-weight: 600;
+}
+.library-page-item.active::before { background: #6c7bff; }
+
+.library-add-section-btn {
+  border-color: #2d3548;
+  color: #9ca3af;
+}
+.library-add-section-btn:hover {
+  border-color: #6c7bff;
+  background: rgba(108, 123, 255, 0.1);
+  color: #fff;
+}
+
+.library-sidebar::-webkit-scrollbar-thumb { background: #3b4560; }
+
+/* ---- editor side ---- */
+.library-editor {
+  background: transparent;
+  padding: 26px 32px 60px;
+}
+
+.library-document-header { border-bottom: 1px solid #2d3548; }
+
+.library-page-title {
+  color: #fff;
+  -webkit-text-stroke: 0;
+  text-align: left;
+}
+.library-page-title::placeholder { color: #6b7280; }
+.library-page-title:focus { border-bottom-color: #6c7bff; }
+
+.library-page-actions button {
+  border: 1px solid #2d3548;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e5e7eb;
+}
+.library-page-actions button:hover {
+  background: rgba(108, 123, 255, 0.2);
+  border-color: rgba(108, 123, 255, 0.55);
+}
+.library-page-actions .library-danger-btn { color: #fca5a5; }
+.library-page-actions .library-danger-btn:hover {
+  background: rgba(239, 68, 68, 0.18);
+  color: #fecaca;
+  border-color: rgba(239, 68, 68, 0.5);
+}
+
+.library-search-bar { border-color: #2d3548; background: rgba(255, 255, 255, 0.06); }
+.library-search-bar input { color: #e5e7eb; }
+.library-search-bar input::placeholder { color: #6b7280; }
+.library-search-count { color: #9ca3af; opacity: 1; }
+.library-search-bar button { color: #9ca3af; }
+.library-search-bar button:hover { background: rgba(255, 255, 255, 0.1); color: #fff; }
+
+/* the writing "paper" stays light so old notes with dark text still read well */
+.ql-toolbar.ql-snow { border-color: #2d3548 !important; background: #f3f4f8 !important; }
+.ql-container.ql-snow { border-color: #2d3548 !important; background: #fff !important; }
+
+/* ---- empty state ---- */
+.library-empty-state { min-height: 420px; opacity: 1; }
+.library-empty-icon { opacity: 0.9; }
+.library-empty-state h2 { color: #e5e7eb; -webkit-text-stroke: 0; }
+.library-empty-state p { color: #9ca3af; opacity: 1; }
+
+/* ---- folder view (list of pages inside a folder) ---- */
+.folder-view-container { margin-top: 6px; }
+.folder-view { display: flex; flex-direction: column; gap: 10px; max-width: 720px; }
+.folder-view-head {
+  color: #9ca3af;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 1px;
+  text-transform: uppercase;
+}
+.empty-folder { margin: 6px 0 0; color: #9ca3af; font-size: 15px; }
+.folder-child-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  padding: 14px 16px;
+  border: 1px solid #2d3548;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.06);
+  color: #e5e7eb;
+  font: inherit;
+  font-size: 15px;
+  text-align: left;
+  cursor: pointer;
+  transition: background 0.15s, border-color 0.15s, transform 0.15s;
+}
+.folder-child-item:hover {
+  background: rgba(108, 123, 255, 0.16);
+  border-color: rgba(108, 123, 255, 0.55);
+  transform: translateY(-1px);
+}
+.folder-child-icon { font-size: 18px; }
+.folder-child-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+.folder-child-date { color: #9ca3af; font-size: 12px; }
+
+/* ---- phone ---- */
+@media (max-width: 800px) {
+  .library-layout {
+    grid-template-columns: 1fr;
+    min-height: 0;
+    border-radius: 14px;
+  }
+  .library-sidebar {
+    min-height: 0;
+    max-height: 220px;
+    border-right: none;
+    border-bottom: 1px solid #2d3548;
+  }
+  .library-editor { padding: 16px 14px 40px; }
+  .library-empty-state { min-height: 220px; }
+  .library-page-actions { justify-content: flex-start; flex-wrap: wrap; }
+}
