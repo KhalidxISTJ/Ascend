@@ -102,7 +102,48 @@
     return { wakeMin, bedMin: plannedBedMin(fajrMin, cfg), usedBedtime };
   }
 
-  const core = { wrap, toClock, toMinutes, cleanConfig, plannedWakeMin, plannedBedMin, isNightTime, wakeFromBed, previewText, computeTimes };
+  // ---------- the morning chain (Wake Up -> dua -> ... -> Fajr -> ... -> breakfast) ----------
+  // Each step follows the one before it. "key" names are only used inside this list.
+  const MORNING_STEPS = [
+    { key: "dua", match: (q) => /^say waking up dua/i.test(q.name.trim()), after: "wake", mode: "after", gap: 0, dur: 1 },
+    { key: "brush", match: (q) => /^brush teeth$/i.test(q.name.trim()) && q.section === "Morning", after: "dua", mode: "after", gap: 0, dur: 2 },
+    { key: "tahajjud", match: (q) => /tahajjud/i.test(q.name), after: "brush", mode: "after", gap: 0, dur: 10 },
+    { key: "witr", match: (q) => /^witr/i.test(q.name.trim()), after: "tahajjud", mode: "after", gap: 0, dur: 5 },
+    { key: "buffer", match: (q) => /^buffer time/i.test(q.name.trim()), after: "fajr", mode: "before", gap: 0, dur: 15 },
+    { key: "surah", match: (q) => /^review a surah/i.test(q.name.trim()), after: "fajr", mode: "after", gap: 10, dur: 20 },
+    { key: "java", match: (q) => /^java: one loop/i.test(q.name.trim()), after: "surah", mode: "after", gap: 0, dur: 40 },
+    { key: "workout", match: (q) => /^workout$/i.test(q.name.trim()), after: "java", mode: "after", gap: 0, dur: 30 },
+    { key: "shower", match: (q) => /^shower$/i.test(q.name.trim()) && q.section === "Morning", after: "workout", mode: "after", gap: 1, dur: 29 },
+    { key: "breakfast", match: (q) => /^breakfast$/i.test(q.name.trim()), after: "shower", mode: "after", gap: 1, dur: 29 },
+  ];
+
+  // Finds the quests and works out the anchor rules. Changes nothing.
+  // Returns { ok, problems:[text], steps:[{key, quest, anchorQuest, rule}] }
+  function planMorningChain(list, wakeId) {
+    const problems = [];
+    const byKey = {};
+    const wake = list.find((q) => String(q.createdAt) === String(wakeId));
+    if (!wake) problems.push("Wake Up quest (pick it in the card and save first)");
+    byKey.wake = wake;
+    const fajr = list.filter((q) => q.isPrayer && q.prayerType === "Fajr");
+    if (fajr.length !== 1) problems.push("Fajr prayer quest (found " + fajr.length + ")");
+    byKey.fajr = fajr[0];
+    MORNING_STEPS.forEach((step) => {
+      const found = list.filter((q) => typeof q.name === "string" && !q.isPrayer && step.match(q));
+      if (found.length !== 1) problems.push(step.key + " quest (found " + found.length + ")");
+      byKey[step.key] = found[0];
+    });
+    if (problems.length) return { ok: false, problems, steps: [] };
+    const steps = MORNING_STEPS.map((step) => ({
+      key: step.key,
+      quest: byKey[step.key],
+      anchorQuest: byKey[step.after],
+      rule: { questId: byKey[step.after].createdAt, mode: step.mode, gapMin: step.gap, durationMin: step.dur, endClock: null, allowPastEleven: false },
+    }));
+    return { ok: true, problems: [], steps };
+  }
+
+  const core = { wrap, toClock, toMinutes, cleanConfig, plannedWakeMin, plannedBedMin, isNightTime, wakeFromBed, previewText, computeTimes, planMorningChain, MORNING_STEPS };
   if (typeof module !== "undefined" && module.exports) module.exports = core;
   if (typeof window === "undefined" || typeof document === "undefined") return;
   window.SleepRhythmCore = core;
@@ -179,9 +220,10 @@
   if (typeof resolveChainedQuests === "function") {
     const originalResolve = resolveChainedQuests;
     window.resolveChainedQuests = function () {
-      const result = originalResolve.apply(this, arguments);
+      // Sleep rhythm first (it moves Wake Up), then the chain follows Wake Up's new time
       let changed = false;
       try { changed = applySleepRhythm(); } catch (e) { console.error("Sleep rhythm:", e); }
+      const result = originalResolve.apply(this, arguments);
       return result || changed;
     };
   }
@@ -260,7 +302,14 @@
       </div>
       <div class="sr-err" id="srErr" hidden></div>
       <button type="button" id="srSave">Save</button>
-      <div class="sr-info" id="srInfo"></div>`;
+      <div class="sr-info" id="srInfo"></div>
+      <hr style="border:0;border-top:1px solid rgba(255,255,255,.12);margin:14px 0 4px">
+      <div><strong>Morning chain</strong></div>
+      <div class="sr-info">Wake Up, then dua, brush teeth, Tahajjud and Witr follow each other. Buffer sits just before Fajr. After Fajr: surah review, Java, workout, shower, breakfast. Everything slides with Wake Up and Fajr.</div>
+      <div class="sr-err" id="srChainErr" hidden></div>
+      <button type="button" id="srChain">Set up morning chain</button>
+      <button type="button" id="srChainUndo" hidden>Undo morning chain</button>
+      <div class="sr-info" id="srChainInfo"></div>`;
     tools.appendChild(card);
 
     const $ = (id) => document.getElementById(id);
@@ -338,8 +387,73 @@
       if (typeof renderQuests === "function") renderQuests();
     };
 
-    card.addEventListener("toggle", () => { if (card.open) load(); });
+    // ---- morning chain buttons ----
+    const BACKUP_KEY = user + "_morningChainBackup";
+    function readBackup() {
+      try { return JSON.parse(localStorage.getItem(BACKUP_KEY)); } catch (e) { return null; }
+    }
+    function refreshChainButtons() {
+      $("srChainUndo").hidden = !readBackup();
+    }
+    function afterChainChange() {
+      if (typeof saveQuests === "function") saveQuests();
+      if (typeof resolveChainedQuests === "function") resolveChainedQuests();
+      if (typeof renderQuests === "function") renderQuests();
+      refreshChainButtons();
+    }
+
+    $("srChain").onclick = function () {
+      const err = $("srChainErr");
+      err.hidden = true;
+      $("srChainInfo").textContent = "";
+      const cfg = loadConfig();
+      const plan = planMorningChain(Array.isArray(quests) ? quests : [], cfg.wakeQuestId);
+      if (!plan.ok) {
+        err.textContent = "Nothing was changed. I could not find exactly one of: " + plan.problems.join(", ") + ".";
+        err.hidden = false;
+        return;
+      }
+      if (readBackup()) {
+        err.textContent = "The morning chain is already set up. Undo it first if you want to set it up again.";
+        err.hidden = false;
+        return;
+      }
+      // remember how every quest was, so it can be undone
+      const backup = plan.steps.map((st) => ({
+        id: st.quest.createdAt,
+        anchor: st.quest.anchor === undefined ? null : st.quest.anchor,
+        startTime: st.quest.startTime || "",
+        endTime: st.quest.endTime || "",
+      }));
+      try { localStorage.setItem(BACKUP_KEY, JSON.stringify(backup)); } catch (e) { }
+      plan.steps.forEach((st) => { st.quest.anchor = st.rule; });
+      afterChainChange();
+      const fmt = typeof formatTime === "function" ? formatTime : (c) => c;
+      $("srChainInfo").textContent = plan.steps
+        .map((st) => st.quest.name.slice(0, 28) + "  " + fmt(st.quest.startTime) + (st.quest.endTime ? " – " + fmt(st.quest.endTime) : ""))
+        .join("\n");
+    };
+
+    $("srChainUndo").onclick = function () {
+      const backup = readBackup();
+      if (!backup) { refreshChainButtons(); return; }
+      backup.forEach((b) => {
+        const q = (Array.isArray(quests) ? quests : []).find((x) => String(x.createdAt) === String(b.id));
+        if (!q) return;
+        if (b.anchor) q.anchor = b.anchor; else delete q.anchor;
+        delete q.anchorWarning;
+        q.startTime = b.startTime;
+        q.endTime = b.endTime;
+      });
+      try { localStorage.removeItem(BACKUP_KEY); } catch (e) { }
+      $("srChainErr").hidden = true;
+      $("srChainInfo").textContent = "Morning chain removed. The old times are back.";
+      afterChainChange();
+    };
+
+    card.addEventListener("toggle", () => { if (card.open) { load(); refreshChainButtons(); } });
     load();
+    refreshChainButtons();
   }
 
   function start() {
