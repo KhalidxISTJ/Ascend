@@ -165,14 +165,26 @@ async function updatePrayerQuests() {
   const quests = JSON.parse(saved);
   let updated = false;
 
+  // A Must do prayer rings until the prayer window closes (Fajr until sunrise, the others until the next prayer)
+  const windowEndOf = { Fajr: "Sunrise", Dhuhr: "Asr", Asr: "Maghrib", Maghrib: "Isha" };
+
   quests.forEach((quest) => {
     if (quest.isPrayer && times[quest.prayerType]) {
+      if (quest.mustDo) {
+        const key = windowEndOf[quest.prayerType];
+        const want = key && times[key] ? formatTimeForQuest(times[key]) : "23:59";
+        const startNow = formatTimeForQuest(times[quest.prayerType]);
+        if (want > startNow && quest.endTime !== want) {
+          quest.endTime = want;
+          updated = true;
+        }
+      }
       const newTime = formatTimeForQuest(times[quest.prayerType]);
       if (quest.startTime !== newTime) {
         // Keep the quest's length: if the prayer time moves, the end time moves with it
         const toM = (t) => { const p = String(t || "").split(":"); return p.length >= 2 ? Number(p[0]) * 60 + Number(p[1]) : NaN; };
         const oldS = toM(quest.startTime), oldE = toM(quest.endTime), newS = toM(newTime);
-        if (!isNaN(oldS) && !isNaN(oldE) && oldE > oldS && !isNaN(newS)) {
+        if (!quest.mustDo && !isNaN(oldS) && !isNaN(oldE) && oldE > oldS && !isNaN(newS)) {
           const newE = Math.min(newS + (oldE - oldS), 23 * 60 + 59);
           quest.endTime = String(Math.floor(newE / 60)).padStart(2, "0") + ":" + String(newE % 60).padStart(2, "0");
         }
@@ -585,6 +597,8 @@ function getMustDoProblem() {
   if (!questFirstActionElement.value.trim()) {
     return "Type the small first action (for example: open the zyBook).";
   }
+  // Prayer quests get their end from the prayer times (set automatically), so no end time is needed here
+  if (editingQuest && editingQuest.isPrayer) return "";
   if (isChainedMode()) {
     if (readChainForm().endMode === "none") {
       return "A must-do quest needs an end: pick 'It lasts a set number of minutes' or 'It ends at a set time'.";
@@ -1930,6 +1944,17 @@ if (addQuestBtn) {
     }
 
     saveQuests();
+    if (newQuest.isPrayer && newQuest.mustDo) {
+      if (!newQuest.endTime && newQuest.startTime) {
+        // temporary end so the alarm works at once; the real prayer window is filled in right after
+        const [h, m] = newQuest.startTime.split(":").map(Number);
+        const t = Math.min(h * 60 + m + 30, 23 * 60 + 59);
+        const e = editingQuest || newQuest;
+        e.endTime = String(Math.floor(t / 60)).padStart(2, "0") + ":" + String(t % 60).padStart(2, "0");
+        saveQuests();
+      }
+      updatePrayerQuests();
+    }
     resolveChainedQuests(); // quests that follow this one (or the one it follows) update now
     resetQuestForm();
     renderQuests();

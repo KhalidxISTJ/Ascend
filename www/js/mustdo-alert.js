@@ -83,7 +83,7 @@ function pickMustDoToShow(now) {
   const nowMs = now.getTime();
 
   const due = quests
-    .filter((q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive && !q.isPrayer)
+    .filter((q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive)
     .filter((q) => !q.completed && !q.cancelledToday && skips[q.createdAt] !== todayKey)
     .filter((q) => !quiet || q.remindInQuiet) // quiet hours only let through quests set to "remind in quiet hours"
     .filter((q) => !isQuestHidden(q)) // hidden quests never alert until their hide date passes
@@ -422,7 +422,7 @@ function computeMustDoAlarms(now) {
   const alarms = [];
 
   const candidates = quests.filter(
-    (q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive && !q.isPrayer
+    (q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive
   );
 
   candidates.forEach((quest) => {
