@@ -1404,7 +1404,7 @@ function createQuestElement(quest) {
     // One short tag when the time moved (not done yet) or it was done at another time than planned
     if (quest.movedFrom && !completed) {
       info += ` <span style="color:#c25e00;font-weight:600">⏱ moved</span>`;
-    } else if (showPlanned && doneClock) {
+    } else if (doneClock && (showPlanned || doneOffPlan(doneClock, faceStart, faceEnd))) {
       info += ` <span style="color:#c25e00;font-weight:600">✅ ${escapeQuestText(formatTime(doneClock))}</span>`;
     }
   }
@@ -2681,6 +2681,15 @@ function moveQuest(quest, direction) {
 // =====================
 
 // The time a quest is sorted by: a finished quest that was done late keeps its PLANNED place
+function doneOffPlan(doneClock, start, end) {
+  const toMin = (t) => { const p = String(t || "").split(":"); return p.length >= 2 ? Number(p[0]) * 60 + Number(p[1]) : NaN; };
+  const d = toMin(doneClock), a = toMin(start), b = toMin(end);
+  if (isNaN(d)) return false;
+  const last = !isNaN(b) ? b : a;
+  if (isNaN(last)) return false;
+  return d > last + 5 || (!isNaN(a) && d < a - 5);
+}
+
 function questSortTime(q) {
   return q.completed && q.movedFrom ? q.movedFrom : q.startTime || "";
 }
