@@ -248,6 +248,8 @@ let currentSection = "Morning";
 let categories = [];
 
 let editingQuest = null;
+// Set when the quest wizard was opened from a Roadmap step ("+ Quest" on the step)
+let pendingStepLink = null;
 
 let searchText = "";
 
@@ -1701,6 +1703,7 @@ function createQuestObject() {
       ? Math.max(1, Math.floor(Number(questRepeatEveryElement.value)) || 1)
       : (isEditing ? (editingQuest.repeatEveryDays || 0) : 0),
     nextDue: isEditing ? (editingQuest.nextDue || null) : null,
+    stepLink: isEditing ? (editingQuest.stepLink || null) : pendingStepLink,
     ongoingOn: isEditing ? (editingQuest.ongoingOn || null) : null,
     hiddenUntil: isEditing ? (editingQuest.hiddenUntil || "") : "",
     mustDo: questMustDoElement ? questMustDoElement.checked : false,
@@ -1748,6 +1751,8 @@ function resetQuestForm() {
     questRecurringElement.value = questRecurringElement.options[0].value;
   if (questPriority) questPriority.value = "Medium";
   editingQuest = null;
+  pendingStepLink = null;
+  updateStepLinkBanner();
   if (addQuestBtn) {
     addQuestBtn.textContent = "Finish";
   }
@@ -3462,6 +3467,71 @@ async function setupQuestReminders() {
 // INITIALIZATION
 // =====================================================
 
+// "For: Skill → Step" line at the top of the wizard when the quest is being made for a Roadmap step
+function updateStepLinkBanner() {
+  const box = document.querySelector(".wizardBox");
+
+  if (!box) return;
+
+  let banner = document.getElementById("stepLinkBanner");
+
+  if (!pendingStepLink) {
+    if (banner) banner.hidden = true;
+    return;
+  }
+
+  if (!banner) {
+    banner = document.createElement("div");
+    banner.id = "stepLinkBanner";
+    banner.style.cssText = "margin:0 0 10px;padding:6px 10px;border-left:3px solid #3fb68b;font-size:0.9rem;";
+
+    const title = box.querySelector("h3");
+
+    if (title && title.nextSibling) box.insertBefore(banner, title.nextSibling);
+    else box.appendChild(banner);
+  }
+
+  banner.hidden = false;
+  banner.textContent = "🗺 For: " + getStepLinkLabel({ stepLink: pendingStepLink });
+}
+
+// Roadmap "+ Quest" opens quests.html?stepSkill=<skillId>&stepId=<stepId>: open the wizard linked to that step
+function openWizardForStepLink() {
+  let params;
+
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch (e) {
+    return;
+  }
+
+  const skillId = params.get("stepSkill");
+  const stepId = params.get("stepId");
+
+  if (!skillId || !stepId || !questCreator || !newQuestBtn) return;
+
+  try {
+    window.history.replaceState(null, "", window.location.pathname);
+  } catch (e) {}
+
+  let skill = null;
+
+  try {
+    skill = findSkillById(skillTree, skillId);
+  } catch (e) {}
+
+  const step = skill && (skill.steps || []).find((s) => s.id === stepId);
+
+  if (!step) return;
+
+  pendingStepLink = { skillId: skill.id, stepId: step.id, skillName: skill.name, stepTitle: step.title };
+
+  questCreator.hidden = false;
+  newQuestBtn.hidden = true;
+
+  updateStepLinkBanner();
+}
+
 function initializeQuestSystem() {
   console.log("🔧 Initializing quest system...");
 
@@ -3492,6 +3562,7 @@ function initializeQuestSystem() {
     setupQuestReminders();
     requestReminderReschedule();
     scheduleQuestNotification();
+    openWizardForStepLink();
     console.log("✅ Quest system fully reconciled. quests.length =", quests.length);
   }
 
