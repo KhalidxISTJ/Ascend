@@ -31,6 +31,7 @@ function importRoadmap(data) {
         id: crypto.randomUUID(),
         title: step.title || "Step",
         project: step.project || "",
+        notes: step.notes || "",
         done: false,
       })),
 

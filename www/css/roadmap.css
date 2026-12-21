@@ -1466,3 +1466,230 @@
     height: 22px;
   }
 }
+
+
+/* ==========================================
+   STEP EDITING + MINI ROADMAP ON THE LEFT
+   (added last so it overrides the rules above)
+========================================== */
+
+.skill-step-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 4px;
+}
+
+.skill-step-action {
+  padding: 3px 8px;
+  border: 1px solid var(--rm-border);
+  border-radius: 6px;
+  background: none;
+  color: var(--rm-muted);
+  cursor: pointer;
+  font-size: 0.8rem;
+}
+
+.skill-step-action:hover:not(:disabled) {
+  color: var(--rm-text);
+  border-color: var(--rm-accent);
+}
+
+.skill-step-action:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
+.skill-step-action.skill-step-remove {
+  border-color: transparent;
+}
+
+.skill-step-action.skill-step-remove:hover:not(:disabled) {
+  color: var(--rm-danger);
+  border-color: var(--rm-danger);
+}
+
+.skill-step-notes {
+  margin-top: 6px;
+  font-size: 0.9rem;
+  color: #c3cbe3;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.skill-step.is-editing {
+  border-color: var(--rm-accent);
+  background: var(--rm-accent-soft);
+}
+
+.skill-step-editor {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.skill-step-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.skill-step-field span {
+  font-size: 0.78rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--rm-muted);
+}
+
+.skill-step-field input,
+.skill-step-field textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 11px;
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 8px;
+  background: var(--rm-canvas);
+  color: var(--rm-text);
+  font: inherit;
+}
+
+.skill-step-field textarea {
+  resize: vertical;
+}
+
+.skill-step-field input:focus,
+.skill-step-field textarea:focus {
+  outline: none;
+  border-color: var(--rm-accent);
+}
+
+.skill-step-error {
+  color: var(--rm-danger);
+  font-size: 0.85rem;
+}
+
+.skill-step-editor-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.skill-step-cancel {
+  padding: 7px 14px;
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 10px;
+  background: none;
+  color: var(--rm-text);
+  cursor: pointer;
+  font-size: 0.9rem;
+}
+
+.skill-step-cancel:hover {
+  border-color: var(--rm-accent);
+}
+
+/* the mini roadmap is its own panel on the left, like the details panel on the right */
+.mini-roadmap-panel {
+  flex: 0 0 260px;
+  height: 800px;
+  min-height: 0;
+  box-sizing: border-box;
+  padding: 24px 20px;
+  overflow-y: auto;
+  background: var(--rm-panel);
+  -webkit-backdrop-filter: blur(6px);
+  backdrop-filter: blur(6px);
+  border: 1px solid var(--rm-border);
+  border-radius: var(--rm-radius);
+  color: var(--rm-text);
+  box-shadow: var(--rm-shadow);
+}
+
+.mini-roadmap-panel[hidden] {
+  display: none;
+}
+
+.mini-roadmap {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.mini-roadmap .skill-section-label {
+  margin: 0;
+}
+
+.mini-node {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 9px 12px;
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 10px;
+  background: var(--rm-panel-solid);
+  color: var(--rm-text);
+  font: inherit;
+  font-weight: 600;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.mini-current {
+  background: var(--rm-accent);
+  border-color: var(--rm-accent);
+  color: white;
+  font-weight: 700;
+}
+
+.mini-children {
+  list-style: none;
+  margin: 0 0 0 12px;
+  padding: 0 0 0 14px;
+  border-left: 2px solid var(--rm-border-strong);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.mini-child {
+  cursor: pointer;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.mini-child:hover {
+  border-color: var(--rm-accent);
+  box-shadow: 0 0 0 3px var(--rm-accent-soft);
+}
+
+.mini-empty {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--rm-muted);
+}
+
+@media (max-width: 1100px) {
+  .mini-roadmap-panel {
+    flex-basis: 220px;
+    padding: 20px 16px;
+  }
+}
+
+/* the page stacks at 900px: roadmap, then mini roadmap, then details */
+@media (max-width: 900px) {
+  .mini-roadmap-panel {
+    flex: none;
+    height: auto;
+    max-height: 420px;
+    order: 1;
+  }
+
+  .inspector-panel {
+    order: 2;
+  }
+
+  .skill-step-actions {
+    justify-content: flex-start;
+  }
+}

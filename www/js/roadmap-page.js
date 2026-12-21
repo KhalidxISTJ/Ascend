@@ -156,6 +156,155 @@ function addStep(skill) {
   renderRoadmap();
 }
 
+// Which step is open in the editor (one at a time)
+let editingStepId = null;
+
+function startEditStep(stepId) {
+  editingStepId = stepId;
+  renderRoadmap();
+}
+
+function cancelEditStep() {
+  editingStepId = null;
+  renderRoadmap();
+}
+
+function saveEditStep(skill, stepId, title, project, notes) {
+  const step = (skill.steps || []).find((s) => s.id === stepId);
+
+  if (!step) return false;
+
+  if (!title.trim()) return false;
+
+  step.title = title.trim();
+  step.project = project.trim();
+  step.notes = notes.trim();
+
+  editingStepId = null;
+
+  saveSkillTree();
+
+  renderRoadmap();
+
+  return true;
+}
+
+// direction: -1 = up, +1 = down
+function moveStep(skill, stepId, direction) {
+  const steps = skill.steps || [];
+
+  const index = steps.findIndex((s) => s.id === stepId);
+
+  const target = index + direction;
+
+  if (index === -1 || target < 0 || target >= steps.length) return;
+
+  const moved = steps[index];
+
+  steps[index] = steps[target];
+  steps[target] = moved;
+
+  saveSkillTree();
+
+  renderRoadmap();
+}
+
+// The edit form of one step (title, project, notes)
+function buildStepEditor(skill, step) {
+  const form = document.createElement("div");
+
+  form.className = "skill-step-editor";
+
+  function field(labelText, control) {
+    const wrap = document.createElement("label");
+
+    wrap.className = "skill-step-field";
+
+    const span = document.createElement("span");
+
+    span.textContent = labelText;
+
+    wrap.appendChild(span);
+    wrap.appendChild(control);
+
+    form.appendChild(wrap);
+  }
+
+  const titleInput = document.createElement("input");
+
+  titleInput.type = "text";
+  titleInput.maxLength = 200;
+  titleInput.value = step.title || "";
+
+  const projectInput = document.createElement("input");
+
+  projectInput.type = "text";
+  projectInput.maxLength = 500;
+  projectInput.value = step.project || "";
+  projectInput.placeholder = "A small project or drill for this step (optional)";
+
+  const notesInput = document.createElement("textarea");
+
+  notesInput.rows = 5;
+  notesInput.maxLength = 5000;
+  notesInput.value = step.notes || "";
+  notesInput.placeholder = "Notes, rules, what to remember... (optional)";
+
+  field("Step name", titleInput);
+  field("Project", projectInput);
+  field("Notes", notesInput);
+
+  const error = document.createElement("div");
+
+  error.className = "skill-step-error";
+  error.hidden = true;
+  error.textContent = "The step needs a name.";
+
+  form.appendChild(error);
+
+  const buttons = document.createElement("div");
+
+  buttons.className = "skill-step-editor-buttons";
+
+  const saveBtn = document.createElement("button");
+
+  saveBtn.type = "button";
+  saveBtn.className = "add-step-btn";
+  saveBtn.textContent = "Save";
+
+  saveBtn.onclick = () => {
+    const ok = saveEditStep(
+      skill,
+      step.id,
+      titleInput.value,
+      projectInput.value,
+      notesInput.value,
+    );
+
+    if (!ok) {
+      error.hidden = false;
+      titleInput.focus();
+    }
+  };
+
+  const cancelBtn = document.createElement("button");
+
+  cancelBtn.type = "button";
+  cancelBtn.className = "skill-step-cancel";
+  cancelBtn.textContent = "Cancel";
+
+  cancelBtn.onclick = cancelEditStep;
+
+  buttons.appendChild(saveBtn);
+  buttons.appendChild(cancelBtn);
+
+  form.appendChild(buttons);
+
+  setTimeout(() => titleInput.focus(), 0);
+
+  return form;
+}
+
 function removeStep(skill, stepId) {
   const step = (skill.steps || []).find((s) => s.id === stepId);
 
@@ -166,6 +315,8 @@ function removeStep(skill, stepId) {
   if (!confirmed) return;
 
   skill.steps = skill.steps.filter((s) => s.id !== stepId);
+
+  if (editingStepId === stepId) editingStepId = null;
 
   saveSkillTree();
 
@@ -338,6 +489,20 @@ function renderSteps(container, skill) {
 
     item.appendChild(checkbox);
 
+    // Editor (replaces the normal view of this step)
+
+    if (editingStepId === step.id) {
+      item.classList.add("is-editing");
+
+      checkbox.disabled = true;
+
+      item.appendChild(buildStepEditor(skill, step));
+
+      list.appendChild(item);
+
+      return;
+    }
+
     // Body
 
     const body = document.createElement("div");
@@ -368,6 +533,15 @@ function renderSteps(container, skill) {
       body.appendChild(project);
     }
 
+    if (step.notes) {
+      const notes = document.createElement("div");
+
+      notes.className = "skill-step-notes";
+      notes.textContent = step.notes;
+
+      body.appendChild(notes);
+    }
+
     item.appendChild(body);
 
     // Side: status + remove
@@ -383,17 +557,37 @@ function renderSteps(container, skill) {
 
     side.appendChild(pill);
 
-    const removeBtn = document.createElement("button");
+    const actions = document.createElement("div");
 
-    removeBtn.type = "button";
-    removeBtn.className = "skill-step-remove";
-    removeBtn.textContent = "Remove";
+    actions.className = "skill-step-actions";
 
-    removeBtn.onclick = () => {
+    function actionButton(text, label, onClick, disabled) {
+      const btn = document.createElement("button");
+
+      btn.type = "button";
+      btn.className = "skill-step-action";
+      btn.textContent = text;
+      btn.title = label;
+      btn.setAttribute("aria-label", label);
+      btn.disabled = !!disabled;
+      btn.onclick = onClick;
+
+      actions.appendChild(btn);
+
+      return btn;
+    }
+
+    actionButton("↑", "Move up", () => moveStep(skill, step.id, -1), index === 0);
+    actionButton("↓", "Move down", () => moveStep(skill, step.id, 1), index === steps.length - 1);
+    actionButton("Edit", "Edit this step", () => startEditStep(step.id));
+
+    const removeBtn = actionButton("Remove", "Remove this step", () => {
       removeStep(skill, step.id);
-    };
+    });
 
-    side.appendChild(removeBtn);
+    removeBtn.classList.add("skill-step-remove");
+
+    side.appendChild(actions);
 
     item.appendChild(side);
 
@@ -960,11 +1154,14 @@ function renderRoadmap() {
 
   updateHeader();
 
+  const sidePanel = getMiniRoadmapPanel();
+
   // ==========================================
   // ROOT PAGE
   // ==========================================
 
   if (currentSkill.id === "root") {
+    sidePanel.hidden = true;
     renderRootRoadmap();
     return;
   }
@@ -983,171 +1180,97 @@ function renderRoadmap() {
 
   renderSteps(content, currentSkill);
 
-  // ==========================================
-  // ROADMAP
-  // ==========================================
+  // The mini roadmap lives in its own panel on the left, like the details panel on the right
+  sidePanel.hidden = false;
+  sidePanel.innerHTML = "";
 
-  const roadmapSection = document.createElement("section");
+  renderMiniRoadmap(sidePanel, currentSkill);
+}
 
-  roadmapSection.className = "roadmap-navigation";
+// The panel to the left of the roadmap (made once, then reused)
+function getMiniRoadmapPanel() {
+  let panel = document.getElementById("miniRoadmapPanel");
 
-  content.appendChild(roadmapSection);
+  if (panel) return panel;
 
-  // Divider
+  panel = document.createElement("aside");
 
-  const roadmapDivider = document.createElement("div");
+  panel.id = "miniRoadmapPanel";
+  panel.className = "mini-roadmap-panel";
+  panel.hidden = true;
 
-  roadmapDivider.className = "roadmap-divider";
+  const layout = document.querySelector(".stats-layout");
+  const main = document.querySelector(".roadmap-panel");
 
-  roadmapSection.appendChild(roadmapDivider);
+  if (layout && main) {
+    layout.insertBefore(panel, main);
+  } else {
+    document.body.appendChild(panel);
+  }
 
-  // Heading
+  return panel;
+}
 
-  const roadmapHeading = document.createElement("h3");
+// The mini roadmap: the skill you are on, with its sub-skills under it.
+// Click a sub-skill to open it.
+function renderMiniRoadmap(container, skill) {
+  const section = document.createElement("nav");
 
-  roadmapHeading.className = "skill-section-label";
-  roadmapHeading.textContent = "Roadmap";
+  section.className = "mini-roadmap";
 
-  roadmapSection.appendChild(roadmapHeading);
+  section.setAttribute("aria-label", "Roadmap");
 
-  // ==========================================
-  // TREE WRAPPER
-  // ==========================================
+  container.appendChild(section);
 
-  const treeWrapper = document.createElement("div");
+  const heading = document.createElement("h3");
 
-  treeWrapper.className = "roadmap-tree-wrapper";
+  heading.className = "skill-section-label";
+  heading.textContent = "Roadmap";
 
-  roadmapSection.appendChild(treeWrapper);
+  section.appendChild(heading);
 
-  // ==========================================
-  // LEAF NODE
-  // ==========================================
+  const current = document.createElement("div");
 
-  if (!currentSkill.children || currentSkill.children.length === 0) {
-    const leafMessage = document.createElement("div");
+  current.className = "mini-node mini-current";
+  current.textContent = skill.name;
 
-    leafMessage.className = "roadmap-leaf-message";
+  section.appendChild(current);
 
-    leafMessage.innerHTML = `
-      <strong>No sub-skills yet</strong>
-      <span>
-        Use "+ Add Sub-skill" at the top to break this skill into smaller ones.
-      </span>
-    `;
+  const children = skill.children || [];
 
-    treeWrapper.appendChild(leafMessage);
+  if (children.length === 0) {
+    const empty = document.createElement("p");
+
+    empty.className = "mini-empty";
+    empty.textContent = 'No sub-skills yet. Use "+ Add Sub-skill" at the top.';
+
+    section.appendChild(empty);
 
     return;
   }
 
-  // ==========================================
-  // TREE
-  // ==========================================
+  const list = document.createElement("ul");
 
-  const treeCanvas = document.createElement("div");
+  list.className = "mini-children";
 
-  treeCanvas.className = "roadmap-tree";
+  section.appendChild(list);
 
-  treeWrapper.appendChild(treeCanvas);
+  children.forEach((child) => {
+    const li = document.createElement("li");
 
-  // ==========================================
-  // SVG CONNECTION LINES
-  // ==========================================
+    const btn = document.createElement("button");
 
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    btn.type = "button";
+    btn.className = "mini-node mini-child";
+    btn.textContent = child.name;
 
-  svg.classList.add("roadmap-lines");
-
-  treeCanvas.appendChild(svg);
-
-  // ==========================================
-  // CURRENT SKILL NODE
-  // ==========================================
-
-  const currentNode = document.createElement("button");
-
-  currentNode.type = "button";
-
-  currentNode.className = "roadmap-node current-node";
-
-  currentNode.textContent = currentSkill.name;
-
-  treeCanvas.appendChild(currentNode);
-
-  // ==========================================
-  // CHILDREN
-  // ==========================================
-
-  const childrenContainer = document.createElement("div");
-
-  childrenContainer.className = "roadmap-children";
-
-  treeCanvas.appendChild(childrenContainer);
-
-  currentSkill.children.forEach((child) => {
-    const node = document.createElement("button");
-
-    node.type = "button";
-
-    node.className = "roadmap-node child-node";
-
-    node.textContent = child.name;
-
-    node.onclick = () => {
+    btn.onclick = () => {
       openSkill(child.id);
     };
 
-    childrenContainer.appendChild(node);
-  });
+    li.appendChild(btn);
 
-  // ==========================================
-  // DRAW CONNECTION LINES
-  // ==========================================
-
-  requestAnimationFrame(() => {
-    const currentRect = currentNode.getBoundingClientRect();
-
-    const treeRect = treeCanvas.getBoundingClientRect();
-
-    const startX = currentRect.left + currentRect.width / 2 - treeRect.left;
-
-    const startY = currentRect.bottom - treeRect.top;
-
-    const childNodes = childrenContainer.querySelectorAll(".child-node");
-
-    childNodes.forEach((node) => {
-      const rect = node.getBoundingClientRect();
-
-      const endX = rect.left + rect.width / 2 - treeRect.left;
-
-      const endY = rect.top - treeRect.top;
-
-      const line = document.createElementNS(
-        "http://www.w3.org/2000/svg",
-        "line",
-      );
-
-      line.setAttribute("x1", startX);
-
-      line.setAttribute("y1", startY);
-
-      line.setAttribute("x2", endX);
-
-      line.setAttribute("y2", endY);
-
-      line.setAttribute("stroke", "currentColor");
-
-      line.setAttribute("stroke-width", "2");
-
-      line.setAttribute("opacity", "0.35");
-
-      svg.appendChild(line);
-    });
-
-    svg.setAttribute("width", treeCanvas.scrollWidth);
-
-    svg.setAttribute("height", treeCanvas.scrollHeight);
+    list.appendChild(li);
   });
 }
 
