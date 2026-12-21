@@ -1509,12 +1509,36 @@
   border-color: var(--rm-danger);
 }
 
+.skill-step-project,
 .skill-step-notes {
-  margin-top: 6px;
+  margin-top: 10px;
+  padding-left: 10px;
+  border-left: 2px solid var(--rm-border-strong);
+}
+
+.skill-step-notes {
+  border-left-color: var(--rm-accent-light);
   font-size: 0.9rem;
   color: #c3cbe3;
-  white-space: pre-wrap;
   overflow-wrap: anywhere;
+}
+
+.skill-step-text {
+  white-space: pre-wrap;
+}
+
+.skill-step-label {
+  display: block;
+  margin-bottom: 2px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--rm-muted);
+}
+
+.skill-step-notes .skill-step-label {
+  color: var(--rm-accent-light);
 }
 
 .skill-step.is-editing {

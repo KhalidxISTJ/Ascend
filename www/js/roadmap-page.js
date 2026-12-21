@@ -236,16 +236,17 @@ function buildStepEditor(skill, step) {
   titleInput.maxLength = 200;
   titleInput.value = step.title || "";
 
-  const projectInput = document.createElement("input");
+  // Project box is half as tall as the Notes box
+  const projectInput = document.createElement("textarea");
 
-  projectInput.type = "text";
-  projectInput.maxLength = 500;
+  projectInput.rows = 3;
+  projectInput.maxLength = 2000;
   projectInput.value = step.project || "";
   projectInput.placeholder = "A small project or drill for this step (optional)";
 
   const notesInput = document.createElement("textarea");
 
-  notesInput.rows = 5;
+  notesInput.rows = 6;
   notesInput.maxLength = 5000;
   notesInput.value = step.notes || "";
   notesInput.placeholder = "Notes, rules, what to remember... (optional)";
@@ -528,7 +529,19 @@ function renderSteps(container, skill) {
       const project = document.createElement("div");
 
       project.className = "skill-step-project";
-      project.textContent = `Project: ${step.project}`;
+
+      const projectLabel = document.createElement("span");
+
+      projectLabel.className = "skill-step-label";
+      projectLabel.textContent = "Project";
+
+      const projectText = document.createElement("div");
+
+      projectText.className = "skill-step-text";
+      projectText.textContent = step.project;
+
+      project.appendChild(projectLabel);
+      project.appendChild(projectText);
 
       body.appendChild(project);
     }
@@ -537,7 +550,19 @@ function renderSteps(container, skill) {
       const notes = document.createElement("div");
 
       notes.className = "skill-step-notes";
-      notes.textContent = step.notes;
+
+      const notesLabel = document.createElement("span");
+
+      notesLabel.className = "skill-step-label";
+      notesLabel.textContent = "Notes";
+
+      const notesText = document.createElement("div");
+
+      notesText.className = "skill-step-text";
+      notesText.textContent = step.notes;
+
+      notes.appendChild(notesLabel);
+      notes.appendChild(notesText);
 
       body.appendChild(notes);
     }
