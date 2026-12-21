@@ -1906,6 +1906,11 @@ if (addQuestBtn) {
 function completeQuest(quest) {
   if (!quest || quest.status === "completed") return;
 
+  // A Must do alarm may still be ringing from the phone: completing the quest stops it
+  if (quest.mustDo && typeof stopAlarmSound === "function") {
+    try { stopAlarmSound(); } catch (e) {}
+  }
+
   if (quest.adaptive) {
     const answer = prompt("How was it? 1 = Easy, 2 = Okay, 3 = Struggled");
     if (!ratingMultiplier[answer]) return;

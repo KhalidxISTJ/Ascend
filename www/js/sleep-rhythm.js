@@ -11,7 +11,7 @@
 // =====================================================
 (function () {
   const DAY = 1440;
-  const DEFAULTS = { enabled: false, sleepQuestId: null, wakeQuestId: null, hours: 7, earlyMin: 60, lateMin: 30 };
+  const DEFAULTS = { enabled: false, sleepQuestId: null, wakeQuestId: null, hours: 7, earlyMin: 60, lateMin: 30, proofCode: "" };
 
   // ---------- pure helpers (also used by the tests) ----------
   function wrap(minutes) {
@@ -39,6 +39,7 @@
       cfg.earlyMin = DEFAULTS.earlyMin;
       cfg.lateMin = DEFAULTS.lateMin;
     }
+    cfg.proofCode = typeof cfg.proofCode === "string" ? cfg.proofCode.trim().slice(0, 200) : "";
     return cfg;
   }
 
@@ -180,6 +181,18 @@
     return { sleepQ, wakeQ, fajrQ, fajrMin };
   }
 
+  // 0 = the Wake Up quest, 1 = chained right after Wake Up (dua + get out of bed),
+  // 2 = chained right after that one (brush teeth), -1 = anything else
+  function wakeChainDepth(quest, wakeId) {
+    if (!quest || !wakeId) return -1;
+    if (String(quest.createdAt) === String(wakeId)) return 0;
+    const list = typeof quests !== "undefined" && Array.isArray(quests) ? quests : [];
+    const after = (q, id) => !!(q && q.anchor && String(q.anchor.questId) === String(id) && q.anchor.mode !== "before");
+    if (after(quest, wakeId)) return 1;
+    if (quest.anchor && list.some((p) => after(p, wakeId) && String(p.createdAt) === String(quest.anchor.questId)) && quest.anchor.mode !== "before") return 2;
+    return -1;
+  }
+
   // Writes the times into the Sleep and Wake Up quests. Returns true if it changed anything.
   function applySleepRhythm() {
     const cfg = loadConfig();
@@ -194,6 +207,15 @@
     // Wake Up must be a Must do quest that may ring in quiet hours, or the alarm can never go off at 5 AM
     if (wakeQ.mustDo !== true) { wakeQ.mustDo = true; changed = true; }
     if (wakeQ.remindInQuiet !== true) { wakeQ.remindInQuiet = true; changed = true; }
+
+    // The next two quests ("say dua and get out of bed", then brush teeth) are loud Must dos too:
+    // waking up is not enough, you have to get out of bed, and they keep alerting until you do.
+    quests.forEach((q) => {
+      const depth = wakeChainDepth(q, cfg.wakeQuestId);
+      if (depth !== 1 && depth !== 2) return;
+      if (q.mustDo !== true) { q.mustDo = true; changed = true; }
+      if (q.remindInQuiet !== true) { q.remindInQuiet = true; changed = true; }
+    });
 
     const wakeStart = toClock(t.wakeMin);
     // keep the length of the Wake Up quest (for example 1 minute)
@@ -228,11 +250,12 @@
     };
   }
 
-  // mustdo-alert.js asks this: should this quest ring like a real alarm?
+  // mustdo-alert.js asks this: should this quest ring like a real alarm? (Wake Up and the quest right after it)
   window.isSleepRhythmWakeQuest = function (quest) {
     if (!quest) return false;
     const cfg = loadConfig();
-    return !!cfg.enabled && !!cfg.wakeQuestId && String(quest.createdAt) === String(cfg.wakeQuestId);
+    if (!cfg.enabled || !cfg.wakeQuestId) return false;
+    return wakeChainDepth(quest, cfg.wakeQuestId) >= 0;
   };
 
   function previewForCard() {
@@ -265,6 +288,192 @@
         }
       } catch (e) { }
       return li;
+    };
+  }
+
+// ---------- get-up proof: scan a barcode (or do math) before "get out of bed" can be completed ----------
+  const SCANNER_LIB = "https://cdn.jsdelivr.net/npm/html5-qrcode@2.3.8/html5-qrcode.min.js";
+
+  function loadScannerLib() {
+    return new Promise((resolve, reject) => {
+      if (window.Html5Qrcode) return resolve();
+      const s = document.createElement("script");
+      s.src = SCANNER_LIB;
+      s.onload = () => (window.Html5Qrcode ? resolve() : reject(new Error("The scanner did not load.")));
+      s.onerror = () => reject(new Error("The scanner could not load (check the internet)."));
+      document.head.appendChild(s);
+    });
+  }
+
+  function makeOverlay(title) {
+    const box = document.createElement("div");
+    box.style.cssText = "position:fixed;inset:0;z-index:100000;background:#0b0e1a;color:#fff;display:flex;flex-direction:column;align-items:center;gap:12px;padding:20px;box-sizing:border-box;overflow:auto;font-family:inherit";
+    const h = document.createElement("div");
+    h.style.cssText = "font-size:1.25rem;font-weight:700;text-align:center";
+    h.textContent = title;
+    box.appendChild(h);
+    document.body.appendChild(box);
+    return box;
+  }
+
+  function overlayButton(text, onclick) {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.textContent = text;
+    b.style.cssText = "padding:12px 20px;border-radius:10px;font-size:1rem;cursor:pointer";
+    b.onclick = onclick;
+    return b;
+  }
+
+  // Resolves { code } when scanned, { cancelled:true }, { math:true } or { error }
+  function scanBarcode(title, opts) {
+    opts = opts || {};
+    return new Promise((resolve) => {
+      const box = makeOverlay(title);
+      const reader = document.createElement("div");
+      reader.id = "srScanReader";
+      reader.style.cssText = "width:100%;max-width:420px;min-height:220px";
+      box.appendChild(reader);
+      const msg = document.createElement("div");
+      msg.style.cssText = "text-align:center;opacity:.9;min-height:1.4em";
+      msg.textContent = "Point the camera at the barcode.";
+      box.appendChild(msg);
+      const buttons = document.createElement("div");
+      buttons.style.cssText = "display:flex;gap:10px;flex-wrap:wrap;justify-content:center";
+      box.appendChild(buttons);
+
+      let scanner = null;
+      let finished = false;
+      let mathTimer = null;
+
+      function finish(result) {
+        if (finished) return;
+        finished = true;
+        clearTimeout(mathTimer);
+        const done = () => { try { box.remove(); } catch (e) { } resolve(result); };
+        try {
+          if (scanner) {
+            Promise.resolve(scanner.stop()).catch(() => { }).then(() => { try { scanner.clear(); } catch (e) { } done(); });
+            return;
+          }
+        } catch (e) { }
+        done();
+      }
+
+      buttons.appendChild(overlayButton("Cancel", () => finish({ cancelled: true })));
+
+      let mathBtn = null;
+      function showMathButton() {
+        if (!opts.allowMath || mathBtn) return;
+        mathBtn = overlayButton("Can't scan? Do math instead", () => finish({ math: true }));
+        buttons.appendChild(mathBtn);
+      }
+      // The math way out only appears after the camera failed or after a while, so you cannot skip the walk
+      if (opts.allowMath) mathTimer = setTimeout(showMathButton, 90000);
+
+      loadScannerLib()
+        .then(() => {
+          if (finished) return;
+          const F = window.Html5QrcodeSupportedFormats || {};
+          const formats = ["EAN_13", "EAN_8", "UPC_A", "UPC_E", "CODE_128", "CODE_39", "QR_CODE"].map((n) => F[n]).filter((v) => v !== undefined);
+          scanner = new window.Html5Qrcode("srScanReader", formats.length ? { formatsToSupport: formats, verbose: false } : { verbose: false });
+          return scanner.start(
+            { facingMode: "environment" },
+            { fps: 10, qrbox: { width: 260, height: 160 } },
+            (text) => {
+              const code = String(text || "").trim();
+              if (!code || finished) return;
+              if (opts.expect && code !== opts.expect) {
+                msg.textContent = "That is not the right barcode. Try again.";
+                return;
+              }
+              finish({ code });
+            },
+            () => { },
+          );
+        })
+        .catch((e) => {
+          if (finished) return;
+          msg.textContent = "Camera problem: " + (e && e.message ? e.message : e);
+          showMathButton();
+          if (!opts.allowMath) {
+            buttons.appendChild(overlayButton("Close", () => finish({ error: "The camera could not start. Allow the camera for Ascend, then try again." })));
+          }
+        });
+    });
+  }
+
+  // Three multiplication problems, all must be right. Resolves true / false (cancelled).
+  function askMath() {
+    return new Promise((resolve) => {
+      const box = makeOverlay("Solve 3 problems to continue");
+      const q = document.createElement("div");
+      q.style.cssText = "font-size:2rem;font-weight:700";
+      const input = document.createElement("input");
+      input.type = "number";
+      input.inputMode = "numeric";
+      input.style.cssText = "font-size:1.5rem;padding:10px;width:9em;text-align:center;border-radius:10px";
+      const msg = document.createElement("div");
+      msg.style.cssText = "min-height:1.4em;opacity:.9";
+      const row = document.createElement("div");
+      row.style.cssText = "display:flex;gap:10px";
+      box.appendChild(q);
+      box.appendChild(input);
+      box.appendChild(msg);
+      box.appendChild(row);
+      let solved = 0;
+      let answer = 0;
+      function next(prefix) {
+        const a = 12 + Math.floor(Math.random() * 38);
+        const b = 3 + Math.floor(Math.random() * 7);
+        answer = a * b;
+        q.textContent = a + " × " + b + " = ?";
+        input.value = "";
+        msg.textContent = (prefix || "") + solved + " of 3 done";
+        input.focus();
+      }
+      function close(result) { try { box.remove(); } catch (e) { } resolve(result); }
+      row.appendChild(overlayButton("Check", () => {
+        if (input.value !== "" && Number(input.value) === answer) {
+          solved++;
+          if (solved >= 3) return close(true);
+          next();
+        } else {
+          next("Wrong, here is a new one. ");
+        }
+      }));
+      row.appendChild(overlayButton("Cancel", () => close(false)));
+      next();
+    });
+  }
+
+  // Must the "get out of bed" quest be proven by scanning? (only the quest right after Wake Up)
+  function needsProof(quest) {
+    const cfg = loadConfig();
+    return !!(cfg.enabled && cfg.proofCode && cfg.wakeQuestId && wakeChainDepth(quest, cfg.wakeQuestId) === 1);
+  }
+
+  function requestProof(quest) {
+    const cfg = loadConfig();
+    return scanBarcode("Scan your barcode to finish getting out of bed", { allowMath: true, expect: cfg.proofCode }).then((res) => {
+      if (res.code) return true;
+      if (res.math) return askMath();
+      return false;
+    });
+  }
+
+  let proofBypass = false;
+  if (typeof completeQuest === "function") {
+    const originalComplete = completeQuest;
+    window.completeQuest = function (quest) {
+      if (proofBypass || !needsProof(quest)) return originalComplete.apply(this, arguments);
+      const self = this;
+      const args = arguments;
+      requestProof(quest).then((ok) => {
+        if (!ok) return;
+        proofBypass = true;
+        try { originalComplete.apply(self, args); } finally { proofBypass = false; }
+      });
     };
   }
 
@@ -309,7 +518,14 @@
       <div class="sr-err" id="srChainErr" hidden></div>
       <button type="button" id="srChain">Set up morning chain</button>
       <button type="button" id="srChainUndo" hidden>Undo morning chain</button>
-      <div class="sr-info" id="srChainInfo"></div>`;
+      <div class="sr-info" id="srChainInfo"></div>
+      <hr style="border:0;border-top:1px solid rgba(255,255,255,.12);margin:14px 0 4px">
+      <div><strong>Get-up proof</strong></div>
+      <div class="sr-info">To complete "get out of bed" you must scan a barcode that is away from your bed (for example your water bottle or toothpaste in the bathroom). Scan it once here to set it.</div>
+      <div class="sr-err" id="srProofErr" hidden></div>
+      <button type="button" id="srProofSet">Scan a barcode</button>
+      <button type="button" id="srProofClear" hidden>Remove</button>
+      <div class="sr-info" id="srProofInfo"></div>`;
     tools.appendChild(card);
 
     const $ = (id) => document.getElementById(id);
@@ -376,6 +592,7 @@
       else if (!(hours >= 4 && hours <= 10)) problem = "Hours of sleep must be between 4 and 10.";
       if (problem) { err.textContent = problem; err.hidden = false; return; }
       saveConfig(cleanConfig({
+        ...loadConfig(),
         enabled: $("srEnabled").checked,
         sleepQuestId: $("srSleep").value || null,
         wakeQuestId: $("srWake").value || null,
@@ -451,9 +668,33 @@
       afterChainChange();
     };
 
-    card.addEventListener("toggle", () => { if (card.open) { load(); refreshChainButtons(); } });
+    function refreshProofInfo() {
+      const cfg = loadConfig();
+      $("srProofInfo").textContent = cfg.proofCode ? "Barcode saved (ends with " + cfg.proofCode.slice(-4) + ")." : "No barcode set. Completing get out of bed needs no scan.";
+      $("srProofClear").hidden = !cfg.proofCode;
+      $("srProofSet").textContent = cfg.proofCode ? "Scan a different barcode" : "Scan a barcode";
+    }
+    $("srProofSet").onclick = function () {
+      $("srProofErr").hidden = true;
+      scanBarcode("Scan the barcode to save", { allowMath: false }).then((res) => {
+        if (res.code) {
+          saveConfig(cleanConfig({ ...loadConfig(), proofCode: res.code }));
+          refreshProofInfo();
+        } else if (res.error) {
+          $("srProofErr").textContent = res.error;
+          $("srProofErr").hidden = false;
+        }
+      });
+    };
+    $("srProofClear").onclick = function () {
+      saveConfig(cleanConfig({ ...loadConfig(), proofCode: "" }));
+      refreshProofInfo();
+    };
+
+    card.addEventListener("toggle", () => { if (card.open) { load(); refreshChainButtons(); refreshProofInfo(); } });
     load();
     refreshChainButtons();
+    refreshProofInfo();
   }
 
   function start() {
