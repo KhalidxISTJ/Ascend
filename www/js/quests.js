@@ -172,7 +172,15 @@ async function updatePrayerQuests() {
     if (quest.isPrayer && times[quest.prayerType]) {
       if (quest.mustDo) {
         const key = windowEndOf[quest.prayerType];
-        const want = key && times[key] ? formatTimeForQuest(times[key]) : "23:59";
+        let want = key && times[key] ? formatTimeForQuest(times[key]) : "23:59";
+        if (quest.prayerType === "Isha" && times.Maghrib && times.Fajr) {
+          // Isha ends with the first third of the night (Maghrib to the next Fajr)
+          const toM = (t) => { const p = String(t).split(":"); return Number(p[0]) * 60 + Number(p[1]); };
+          const mag = toM(times.Maghrib);
+          const third = Math.round((toM(times.Fajr) + 1440 - mag) / 3);
+          const e = Math.min(mag + third, 23 * 60 + 59);
+          want = String(Math.floor(e / 60)).padStart(2, "0") + ":" + String(e % 60).padStart(2, "0");
+        }
         const startNow = formatTimeForQuest(times[quest.prayerType]);
         if (want > startNow && quest.endTime !== want) {
           quest.endTime = want;
