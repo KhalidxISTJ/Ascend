@@ -108,8 +108,8 @@
   const MORNING_STEPS = [
     { key: "dua", match: (q) => /^say waking up dua/i.test(q.name.trim()), after: "wake", mode: "after", gap: 0, dur: 1 },
     { key: "brush", match: (q) => /^brush teeth$/i.test(q.name.trim()) && q.section === "Morning", after: "dua", mode: "after", gap: 0, dur: 2 },
-    { key: "tahajjud", match: (q) => /tahajjud/i.test(q.name), after: "brush", mode: "after", gap: 0, dur: 10 },
-    { key: "witr", match: (q) => /^witr/i.test(q.name.trim()), after: "tahajjud", mode: "after", gap: 0, dur: 5 },
+    { key: "tahajjud", match: (q) => /tahajjud/i.test(q.name), after: "brush", mode: "after", gap: 0, dur: 10, beforeFajr: true },
+    { key: "witr", match: (q) => /^witr/i.test(q.name.trim()), after: "tahajjud", mode: "after", gap: 0, dur: 5, beforeFajr: true },
     { key: "buffer", match: (q) => /^buffer time/i.test(q.name.trim()), after: "fajr", mode: "before", gap: 0, dur: 15 },
     { key: "surah", match: (q) => /^review a surah/i.test(q.name.trim()), after: "fajr", mode: "after", gap: 10, dur: 20 },
     { key: "java", match: (q) => /^java: one loop/i.test(q.name.trim()), after: "surah", mode: "after", gap: 0, dur: 40 },
@@ -139,7 +139,11 @@
       key: step.key,
       quest: byKey[step.key],
       anchorQuest: byKey[step.after],
-      rule: { questId: byKey[step.after].createdAt, mode: step.mode, gapMin: step.gap, durationMin: step.dur, endClock: null, allowPastEleven: false },
+      rule: Object.assign(
+        { questId: byKey[step.after].createdAt, mode: step.mode, gapMin: step.gap, durationMin: step.dur, endClock: null, allowPastEleven: false },
+        // Tahajjud and Witr must stay before Fajr: late real times never move them after it
+        step.beforeFajr ? { beforeQuestId: byKey.fajr.createdAt } : {},
+      ),
     }));
     return { ok: true, problems: [], steps };
   }
@@ -199,7 +203,7 @@
     if (!cfg.enabled || !cfg.sleepQuestId || !cfg.wakeQuestId) return false;
     const found = findQuests(cfg);
     if (!found) return false;
-    const { sleepQ, wakeQ, fajrMin } = found;
+    const { sleepQ, wakeQ, fajrMin, fajrQ } = found;
 
     const t = computeTimes(fajrMin, sleepQ.completedAt, Date.now(), cfg);
     let changed = false;
@@ -207,6 +211,16 @@
     // Wake Up must be a Must do quest that may ring in quiet hours, or the alarm can never go off at 5 AM
     if (wakeQ.mustDo !== true) { wakeQ.mustDo = true; changed = true; }
     if (wakeQ.remindInQuiet !== true) { wakeQ.remindInQuiet = true; changed = true; }
+
+    // Tahajjud and Witr stay before Fajr (also for a chain that was set up before this rule existed)
+    MORNING_STEPS.filter((st) => st.beforeFajr).forEach((st) => {
+      const hits = quests.filter((q) => typeof q.name === "string" && !q.isPrayer && st.match(q));
+      if (hits.length !== 1 || !hits[0].anchor || typeof hits[0].anchor !== "object") return;
+      if (String(hits[0].anchor.beforeQuestId) !== String(fajrQ.createdAt)) {
+        hits[0].anchor.beforeQuestId = fajrQ.createdAt;
+        changed = true;
+      }
+    });
 
     // The next two quests ("say dua and get out of bed", then brush teeth) are loud Must dos too:
     // waking up is not enough, you have to get out of bed, and they keep alerting until you do.

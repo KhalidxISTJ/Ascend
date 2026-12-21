@@ -1451,6 +1451,9 @@ function createQuestElement(quest) {
     if (quest.anchorWarning && warnings[quest.anchorWarning]) {
       info += `<br><span class="chain-warning">⚠️ ${warnings[quest.anchorWarning]}</span>`;
     }
+    if (quest.movedFrom && !quest.completed) {
+      info += `<br><span class="chain-moved" style="color:#c25e00;font-weight:600">⏱ Moved from ${escapeQuestText(formatTime(quest.movedFrom))}</span>`;
+    }
   }
 
   // Show repeat days if weekly
@@ -2198,7 +2201,13 @@ function computeChainedTimes(list, opts) {
             endMin: actualEnd.has(aId) ? actualEnd.get(aId) : anchorTimes.endMin,
           };
           let cand = chainedTimesFromAnchor(aView, q.anchor);
-          if (cand.startMin !== planned.startMin || cand.endMin !== planned.endMin) {
+          // "Must stay before" another quest (Tahajjud and Witr before Fajr): if the real times would push
+          // it to or past that quest, it keeps its planned time (it is then simply late) instead of moving after it
+          const limitQuest = q.anchor.beforeQuestId !== undefined && q.anchor.beforeQuestId !== null ? byId.get(String(q.anchor.beforeQuestId)) : null;
+          const limitTimes = limitQuest ? own(limitQuest) : null;
+          if (limitTimes && cand.startMin >= limitTimes.startMin) {
+            result = planned;
+          } else if (cand.startMin !== planned.startMin || cand.endMin !== planned.endMin) {
             // 11 PM limit: never pushed later than 11 PM, unless allowed or the plan already was
             const cap = q.anchor.allowPastEleven ? 1439 : Math.max(planned.startMin, 23 * 60);
             const wantedStart = cand.startMin; // the time before the 11 PM limit is applied
@@ -2224,7 +2233,7 @@ function computeChainedTimes(list, opts) {
   }
 
   list.forEach((q) => resolve(q));
-  return { times, problems, notes };
+  return { times, problems, notes, planned: plannedTimes };
 }
 
 // Writes the computed times into the chained quests. Saves only if something changed.
@@ -2242,7 +2251,7 @@ function resolveChainedQuests() {
     }
   }
   const nowDate = new Date();
-  const { times, problems, notes } = computeChainedTimes(quests, {
+  const { times, problems, notes, planned } = computeChainedTimes(quests, {
     actualEnd,
     nowMin: nowDate.getHours() * 60 + nowDate.getMinutes(),
   });
@@ -2264,6 +2273,14 @@ function resolveChainedQuests() {
     const end = t.endMin === null ? "" : minutesToClock(t.endMin);
     if (quest.startTime !== start) { quest.startTime = start; changed = true; }
     if ((quest.endTime || "") !== end) { quest.endTime = end; changed = true; }
+
+    // Remember where it was meant to be, so the card can say "Moved from ..." (not for finished quests)
+    const plan = planned.get(id);
+    const moved = plan && !actualEnd.has(id) && plan.startMin !== t.startMin ? minutesToClock(plan.startMin) : "";
+    if ((quest.movedFrom || "") !== moved) {
+      if (moved) quest.movedFrom = moved; else delete quest.movedFrom;
+      changed = true;
+    }
   }
 
   if (changed) {
