@@ -1372,23 +1372,40 @@ function createQuestElement(quest) {
   const time = document.createElement("div");
   time.className = "quest-time";
 
-  const hasStartTime = startTime && startTime !== "";
-  const hasEndTime = endTime && endTime !== "";
+  // A finished quest that was done at a different time than planned shows its PLANNED time on the card
+  const showPlanned = !!(completed && quest.movedFrom);
+  const faceStart = showPlanned ? quest.movedFrom : startTime;
+  const faceEnd = showPlanned ? quest.movedFromEnd || "" : endTime;
+  const hasStartTime = faceStart && faceStart !== "";
+  const hasEndTime = faceEnd && faceEnd !== "";
   const hasDueDate = dueDate && dueDate !== "";
 
   let info = "";
+  // The small extra facts live in the ▼ details, not on the card face
+  const extraLines = [];
+  let doneClock = "";
+  if (completed && typeof quest.completedAt === "number" && quest.completedOn === getTodayString()) {
+    const doneAt = new Date(quest.completedAt);
+    doneClock = `${String(doneAt.getHours()).padStart(2, "0")}:${String(doneAt.getMinutes()).padStart(2, "0")}`;
+  }
 
   if (hasStartTime || hasEndTime) {
     if (isPrayer && prayerType === "Fajr") {
       info += `🕌 Fajr: ${formatTime(startTime)} (auto-updated)`;
     } else {
       if (hasStartTime && hasEndTime) {
-        info += `🕓 ${formatTime(startTime)} - ${formatTime(endTime)}`;
+        info += `🕓 ${formatTime(faceStart)} - ${formatTime(faceEnd)}`;
       } else if (hasStartTime) {
-        info += `🕓 ${formatTime(startTime)}`;
+        info += `🕓 ${formatTime(faceStart)}`;
       } else if (hasEndTime) {
-        info += `🕓 Ends at ${formatTime(endTime)}`;
+        info += `🕓 Ends at ${formatTime(faceEnd)}`;
       }
+    }
+    // One short tag when the time moved (not done yet) or it was done at another time than planned
+    if (quest.movedFrom && !completed) {
+      info += ` <span style="color:#c25e00;font-weight:600">⏱ moved</span>`;
+    } else if (showPlanned && doneClock) {
+      info += ` <span style="color:#c25e00;font-weight:600">✅ ${escapeQuestText(formatTime(doneClock))}</span>`;
     }
   }
 
@@ -1424,22 +1441,32 @@ function createQuestElement(quest) {
     info += "⚠️ Must do" + (quest.firstAction ? ": " + escapeQuestText(quest.firstAction) : "");
   }
 
+  // Details (▼): done time, planned or moved time, the step it is for, and what it follows
+  if (doneClock) {
+    extraLines.push(`✅ Done at ${escapeQuestText(formatTime(doneClock))}`);
+  }
+  if (quest.movedFrom) {
+    const plannedText = formatTime(quest.movedFrom) + (quest.movedFromEnd ? " - " + formatTime(quest.movedFromEnd) : "");
+    if (completed) {
+      extraLines.push(`📅 Planned for ${escapeQuestText(plannedText)}`);
+    } else {
+      extraLines.push(`⏱ Moved from ${escapeQuestText(plannedText)}`);
+    }
+  }
   if (quest.stepLink) {
-    if (info) info += "<br>";
-    info += `🗺 For: ${escapeQuestText(getStepLinkLabel(quest))}`;
+    extraLines.push(`🗺 For: ${escapeQuestText(getStepLinkLabel(quest))}`);
   }
 
   if (isChainedQuest(quest)) {
     const anchorQuest = quests.find((q) => String(q.createdAt) === String(quest.anchor.questId));
     const anchorName = anchorQuest ? escapeQuestText(anchorQuest.name) : "(deleted quest)";
-    if (info) info += "<br>";
     if (quest.anchor.mode === "before") {
-      info += `🔗 Comes ${Math.round(Number(quest.anchor.gapMin)) || 0} min before ${anchorName} starts`;
+      extraLines.push(`🔗 Comes ${Math.round(Number(quest.anchor.gapMin)) || 0} min before ${anchorName} starts`);
     } else if (quest.anchor.mode === "after") {
-      info += `🔗 Comes ${Math.round(Number(quest.anchor.gapMin)) || 0} min after ${anchorName} ends`;
+      extraLines.push(`🔗 Comes ${Math.round(Number(quest.anchor.gapMin)) || 0} min after ${anchorName} ends`);
     } else {
       const offset = Math.round(Number(quest.anchor.offsetMin)) || 0;
-      info += `🔗 ${Math.abs(offset)} min ${offset < 0 ? "before" : "after"} the ${quest.anchor.edge === "start" ? "start" : "end"} of ${anchorName}`;
+      extraLines.push(`🔗 ${Math.abs(offset)} min ${offset < 0 ? "before" : "after"} the ${quest.anchor.edge === "start" ? "start" : "end"} of ${anchorName}`);
     }
     const warnings = {
       missing: "The quest it follows was deleted. Keeping its last time.",
@@ -1449,10 +1476,8 @@ function createQuestElement(quest) {
       "past-midnight": "It would pass midnight, so its time was cut at midnight.",
     };
     if (quest.anchorWarning && warnings[quest.anchorWarning]) {
-      info += `<br><span class="chain-warning">⚠️ ${warnings[quest.anchorWarning]}</span>`;
-    }
-    if (quest.movedFrom && !quest.completed) {
-      info += `<br><span class="chain-moved" style="color:#c25e00;font-weight:600">⏱ Moved from ${escapeQuestText(formatTime(quest.movedFrom))}</span>`;
+      if (info) info += "<br>";
+      info += `<span class="chain-warning">⚠️ ${warnings[quest.anchorWarning]}</span>`;
     }
   }
 
@@ -1495,8 +1520,10 @@ function createQuestElement(quest) {
 
   const due = getDueStatus(quest);
 
+  const extraHtml = extraLines.length ? extraLines.join("<br>") + "<br><br>" : "";
+
   details.innerHTML = `
-    Priority: ${priority}
+    ${extraHtml}Priority: ${priority}
     <br>
     Type: ${type}
     <br>
@@ -2274,11 +2301,12 @@ function resolveChainedQuests() {
     if (quest.startTime !== start) { quest.startTime = start; changed = true; }
     if ((quest.endTime || "") !== end) { quest.endTime = end; changed = true; }
 
-    // Remember where it was meant to be, so the card can say "Moved from ..." (not for finished quests)
+    // Remember where it was meant to be, so the card can say "Moved from ..." (or "Planned for ..." once it is done)
     const plan = planned.get(id);
-    const moved = plan && !actualEnd.has(id) && plan.startMin !== t.startMin ? minutesToClock(plan.startMin) : "";
-    if ((quest.movedFrom || "") !== moved) {
-      if (moved) quest.movedFrom = moved; else delete quest.movedFrom;
+    const moved = plan && plan.startMin !== t.startMin ? minutesToClock(plan.startMin) : "";
+    const movedEnd = moved && plan.endMin !== null && plan.endMin !== undefined ? minutesToClock(plan.endMin) : "";
+    if ((quest.movedFrom || "") !== moved || (quest.movedFromEnd || "") !== movedEnd) {
+      if (moved) { quest.movedFrom = moved; quest.movedFromEnd = movedEnd; } else { delete quest.movedFrom; delete quest.movedFromEnd; }
       changed = true;
     }
   }
@@ -2652,12 +2680,17 @@ function moveQuest(quest, direction) {
 // IMPROVED SORT OVERRIDE
 // =====================
 
+// The time a quest is sorted by: a finished quest that was done late keeps its PLANNED place
+function questSortTime(q) {
+  return q.completed && q.movedFrom ? q.movedFrom : q.startTime || "";
+}
+
 function sortQuests(list) {
   const difficultyOrder = { Extreme: 4, Hard: 3, Medium: 2, Easy: 1 };
 
   // Dates and times combined into one number for the Due Date sort
   const dueValue = (q) =>
-    new Date((q.dueDate || "9999-12-31") + "T" + (q.startTime || "23:59")).getTime();
+    new Date((q.dueDate || "9999-12-31") + "T" + (questSortTime(q) || "23:59")).getTime();
 
   const byPriority = (a, b) =>
     (priorityOrder[b.priority] || 0) - (priorityOrder[a.priority] || 0);
@@ -2746,8 +2779,8 @@ function sortQuests(list) {
       return a.order - b.order;
     }
 
-    const timeA = a.startTime || "99:99";
-    const timeB = b.startTime || "99:99";
+    const timeA = questSortTime(a) || "99:99";
+    const timeB = questSortTime(b) || "99:99";
 
     if (timeA !== timeB) {
       return timeA.localeCompare(timeB);
@@ -2763,8 +2796,8 @@ function sortMissionQuests(list) {
       return a.completed - b.completed;
     }
 
-    const timeA = a.startTime || "99:99";
-    const timeB = b.startTime || "99:99";
+    const timeA = questSortTime(a) || "99:99";
+    const timeB = questSortTime(b) || "99:99";
 
     if (timeA !== timeB) {
       return timeA.localeCompare(timeB);
@@ -2910,8 +2943,8 @@ function getUpcomingQuests() {
   });
 
   upcoming.sort((a, b) => {
-    const timeA = a.startTime || "99:99";
-    const timeB = b.startTime || "99:99";
+    const timeA = questSortTime(a) || "99:99";
+    const timeB = questSortTime(b) || "99:99";
 
     if (timeA !== timeB) return timeA.localeCompare(timeB);
 
