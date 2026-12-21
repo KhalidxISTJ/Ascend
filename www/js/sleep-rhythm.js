@@ -110,12 +110,12 @@
     { key: "brush", match: (q) => /^brush teeth$/i.test(q.name.trim()) && q.section === "Morning", after: "dua", mode: "after", gap: 0, dur: 2 },
     { key: "tahajjud", match: (q) => /tahajjud/i.test(q.name), after: "brush", mode: "after", gap: 0, dur: 10, beforeFajr: true },
     { key: "witr", match: (q) => /^witr/i.test(q.name.trim()), after: "tahajjud", mode: "after", gap: 0, dur: 5, beforeFajr: true },
-    { key: "buffer", match: (q) => /^buffer time/i.test(q.name.trim()), after: "fajr", mode: "before", gap: 0, dur: 15 },
-    { key: "surah", match: (q) => /^review a surah/i.test(q.name.trim()), after: "fajr", mode: "after", gap: 10, dur: 20 },
+    { key: "buffer", match: (q) => /^buffer time/i.test(q.name.trim()), after: "shower", mode: "after", gap: 0, dur: 15 },
+    { key: "surah", match: (q) => /^review a surah/i.test(q.name.trim()), after: "buffer", mode: "after", gap: 0, dur: 20 },
     { key: "java", match: (q) => /^java: one loop/i.test(q.name.trim()), after: "surah", mode: "after", gap: 0, dur: 40 },
-    { key: "workout", match: (q) => /^workout$/i.test(q.name.trim()), after: "java", mode: "after", gap: 0, dur: 30 },
+    { key: "workout", match: (q) => /^workout$/i.test(q.name.trim()), after: "fajr", mode: "after", gap: 10, dur: 30 },
     { key: "shower", match: (q) => /^shower$/i.test(q.name.trim()) && q.section === "Morning", after: "workout", mode: "after", gap: 1, dur: 29 },
-    { key: "breakfast", match: (q) => /^breakfast$/i.test(q.name.trim()), after: "shower", mode: "after", gap: 1, dur: 29 },
+    { key: "breakfast", match: (q) => /^breakfast$/i.test(q.name.trim()), after: "java", mode: "after", gap: 1, dur: 29 },
   ];
 
   // Finds the quests and works out the anchor rules. Changes nothing.
@@ -528,7 +528,7 @@
       <div class="sr-info" id="srInfo"></div>
       <hr style="border:0;border-top:1px solid rgba(255,255,255,.12);margin:14px 0 4px">
       <div><strong>Morning chain</strong></div>
-      <div class="sr-info">Wake Up, then dua, brush teeth, Tahajjud and Witr follow each other. Buffer sits just before Fajr. After Fajr: surah review, Java, workout, shower, breakfast. Everything slides with Wake Up and Fajr.</div>
+      <div class="sr-info">Wake Up, then dua, brush teeth, Tahajjud and Witr follow each other. After Fajr: workout, shower, buffer time, surah review, Java, breakfast. Everything slides with Wake Up and Fajr.</div>
       <div class="sr-err" id="srChainErr" hidden></div>
       <button type="button" id="srChain">Set up morning chain</button>
       <button type="button" id="srChainUndo" hidden>Undo morning chain</button>
