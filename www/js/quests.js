@@ -169,6 +169,13 @@ async function updatePrayerQuests() {
     if (quest.isPrayer && times[quest.prayerType]) {
       const newTime = formatTimeForQuest(times[quest.prayerType]);
       if (quest.startTime !== newTime) {
+        // Keep the quest's length: if the prayer time moves, the end time moves with it
+        const toM = (t) => { const p = String(t || "").split(":"); return p.length >= 2 ? Number(p[0]) * 60 + Number(p[1]) : NaN; };
+        const oldS = toM(quest.startTime), oldE = toM(quest.endTime), newS = toM(newTime);
+        if (!isNaN(oldS) && !isNaN(oldE) && oldE > oldS && !isNaN(newS)) {
+          const newE = Math.min(newS + (oldE - oldS), 23 * 60 + 59);
+          quest.endTime = String(Math.floor(newE / 60)).padStart(2, "0") + ":" + String(newE % 60).padStart(2, "0");
+        }
         quest.startTime = newTime;
         updated = true;
         console.log(`🕌 Updated ${quest.prayerType} to ${newTime}`);
@@ -185,6 +192,7 @@ async function updatePrayerQuests() {
     loadQuests();
     resolveChainedQuests(); // prayer times moved, so quests chained to them move too
     renderQuests();
+    if (typeof requestReminderReschedule === "function") requestReminderReschedule();
     if (typeof updateDashboard === "function") {
       updateDashboard();
     }
