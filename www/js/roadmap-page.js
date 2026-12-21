@@ -209,6 +209,291 @@ function moveStep(skill, stepId, direction) {
   renderRoadmap();
 }
 
+// =======================
+// QUESTS LINKED TO A STEP
+// =======================
+// A quest keeps stepLink = { skillId, stepId, skillName, stepTitle }.
+// The quests live in the same saved list the Quests page uses.
+
+let questFormStepId = null;
+
+// Collapsed steps (only the title shows). Remembered on this device only.
+let collapsedSteps = new Set();
+
+try {
+  collapsedSteps = new Set(JSON.parse(localStorage.getItem("ascendCollapsedSteps") || "[]"));
+} catch (e) {}
+
+function saveCollapsedSteps() {
+  try {
+    localStorage.setItem("ascendCollapsedSteps", JSON.stringify([...collapsedSteps]));
+  } catch (e) {}
+}
+
+function toggleStepCollapsed(stepId) {
+  if (collapsedSteps.has(stepId)) collapsedSteps.delete(stepId);
+  else collapsedSteps.add(stepId);
+
+  saveCollapsedSteps();
+
+  renderRoadmap();
+}
+
+function setAllStepsCollapsed(skill, collapsed) {
+  (skill.steps || []).forEach((s) => {
+    if (collapsed) collapsedSteps.add(s.id);
+    else collapsedSteps.delete(s.id);
+  });
+
+  saveCollapsedSteps();
+
+  renderRoadmap();
+}
+
+function readSavedQuestList() {
+  try {
+    const list = JSON.parse(
+      localStorage.getItem(localStorage.getItem("currentUserEmail") + "_savedQuests") || "[]",
+    );
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function writeSavedQuestList(list) {
+  const user = localStorage.getItem("currentUserEmail");
+
+  localStorage.setItem(user + "_savedQuests", JSON.stringify(list));
+  localStorage.setItem(user + "_savedQuests_modifiedAt", Date.now());
+
+  if (typeof syncPush === "function") syncPush();
+
+  // Keep the quests list inside quests.js (loaded on this page) up to date
+  if (typeof loadQuests === "function") loadQuests();
+}
+
+function getStepQuests(skill, step) {
+  return readSavedQuestList().filter(
+    (q) => q.stepLink && q.stepLink.skillId === skill.id && q.stepLink.stepId === step.id,
+  );
+}
+
+function createStepQuest(skill, step, name, recurring, difficulty) {
+  const colors = ["#1a73e8", "#e37400", "#e52592", "#137333", "#9334e6", "#d93025", "#00897b", "#f9ab00"];
+
+  const quest = {
+    name: name.trim(),
+    type: "General",
+    difficulty: difficulty,
+    recurring: recurring,
+    repeatDays: [],
+    startTime: "",
+    endTime: "",
+    anchor: null,
+    anchorWarning: "",
+    dueDate: "",
+    priority: "Medium",
+    section: "General",
+    completed: false,
+    status: "active",
+    skippedToday: false,
+    cancelledToday: false,
+    createdAt: Date.now(),
+    history: {},
+    isPrayer: false,
+    prayerType: null,
+    color: colors[Math.floor(Math.random() * colors.length)],
+    streakEnabled: false,
+    adaptive: false,
+    notes: "",
+    interval: 0,
+    nextReview: null,
+    noTime: true,
+    remindInQuiet: false,
+    repeatEveryDays: 0,
+    nextDue: null,
+    ongoingOn: null,
+    hiddenUntil: "",
+    mustDo: false,
+    firstAction: "",
+    completedAt: null,
+    startedAt: null,
+    stepLink: {
+      skillId: skill.id,
+      stepId: step.id,
+      skillName: skill.name,
+      stepTitle: step.title,
+    },
+  };
+
+  const list = readSavedQuestList();
+
+  list.push(quest);
+
+  writeSavedQuestList(list);
+
+  questFormStepId = null;
+
+  renderRoadmap();
+}
+
+function unlinkStepQuest(questId) {
+  const list = readSavedQuestList();
+
+  const quest = list.find((q) => String(q.createdAt) === String(questId));
+
+  if (!quest) return;
+
+  quest.stepLink = null;
+
+  writeSavedQuestList(list);
+
+  renderRoadmap();
+}
+
+function buildStepQuestForm(skill, step) {
+  const form = document.createElement("div");
+
+  form.className = "step-quest-form";
+
+  const nameInput = document.createElement("input");
+
+  nameInput.type = "text";
+  nameInput.className = "step-quest-input";
+  nameInput.placeholder = "Quest name, e.g. Watch 3 replays";
+
+  form.appendChild(nameInput);
+
+  const row = document.createElement("div");
+
+  row.className = "step-quest-row";
+
+  const repeatSelect = document.createElement("select");
+
+  [["none", "Once"], ["daily", "Every day"]].forEach(([value, text]) => {
+    const opt = document.createElement("option");
+
+    opt.value = value;
+    opt.textContent = text;
+
+    repeatSelect.appendChild(opt);
+  });
+
+  row.appendChild(repeatSelect);
+
+  const diffSelect = document.createElement("select");
+
+  [["Easy", "Easy"], ["Medium", "Medium"], ["Hard", "Hard"], ["Extreme", "Very Hard"]].forEach(([value, text]) => {
+    const opt = document.createElement("option");
+
+    opt.value = value;
+    opt.textContent = text;
+
+    if (value === "Medium") opt.selected = true;
+
+    diffSelect.appendChild(opt);
+  });
+
+  row.appendChild(diffSelect);
+
+  form.appendChild(row);
+
+  const error = document.createElement("div");
+
+  error.className = "step-quest-error";
+  error.hidden = true;
+  error.textContent = "Give the quest a name.";
+
+  form.appendChild(error);
+
+  const buttons = document.createElement("div");
+
+  buttons.className = "step-quest-buttons";
+
+  const createBtn = document.createElement("button");
+
+  createBtn.type = "button";
+  createBtn.className = "step-quest-create";
+  createBtn.textContent = "Create quest";
+
+  createBtn.onclick = () => {
+    if (!nameInput.value.trim()) {
+      error.hidden = false;
+      nameInput.focus();
+      return;
+    }
+
+    createStepQuest(skill, step, nameInput.value, repeatSelect.value, diffSelect.value);
+  };
+
+  const cancelBtn = document.createElement("button");
+
+  cancelBtn.type = "button";
+  cancelBtn.className = "step-quest-cancel";
+  cancelBtn.textContent = "Cancel";
+
+  cancelBtn.onclick = () => {
+    questFormStepId = null;
+    renderRoadmap();
+  };
+
+  buttons.appendChild(createBtn);
+  buttons.appendChild(cancelBtn);
+
+  form.appendChild(buttons);
+
+  return form;
+}
+
+function buildStepQuestsBlock(skill, step) {
+  const quests = getStepQuests(skill, step);
+
+  if (quests.length === 0 && questFormStepId !== step.id) return null;
+
+  const block = document.createElement("div");
+
+  block.className = "skill-step-quests";
+
+  const label = document.createElement("span");
+
+  label.className = "skill-step-label";
+  label.textContent = "Quests";
+
+  block.appendChild(label);
+
+  quests.forEach((q) => {
+    const row = document.createElement("div");
+
+    row.className = "step-quest-item";
+
+    const text = document.createElement("span");
+
+    text.className = "step-quest-name";
+    text.textContent = (q.completed ? "✓ " : "• ") + q.name;
+
+    row.appendChild(text);
+
+    const unlink = document.createElement("button");
+
+    unlink.type = "button";
+    unlink.className = "step-quest-unlink";
+    unlink.textContent = "Unlink";
+    unlink.title = "Stop linking this quest to the step (the quest stays)";
+    unlink.onclick = () => unlinkStepQuest(q.createdAt);
+
+    row.appendChild(unlink);
+
+    block.appendChild(row);
+  });
+
+  if (questFormStepId === step.id) {
+    block.appendChild(buildStepQuestForm(skill, step));
+  }
+
+  return block;
+}
+
 // The edit form of one step (title, project, notes)
 function buildStepEditor(skill, step) {
   const form = document.createElement("div");
@@ -416,6 +701,22 @@ function renderSteps(container, skill) {
 
   head.appendChild(addBtn);
 
+  if (steps.length > 0) {
+    const allCollapsed = steps.every((s) => collapsedSteps.has(s.id));
+
+    const collapseAllBtn = document.createElement("button");
+
+    collapseAllBtn.type = "button";
+    collapseAllBtn.className = "add-step-btn collapse-all-btn";
+    collapseAllBtn.textContent = allCollapsed ? "Expand all" : "Collapse all";
+
+    collapseAllBtn.onclick = () => {
+      setAllStepsCollapsed(skill, !allCollapsed);
+    };
+
+    head.appendChild(collapseAllBtn);
+  }
+
   // -------------------------
   // PROGRESS BAR
   // -------------------------
@@ -474,6 +775,21 @@ function renderSteps(container, skill) {
     if (isDone) item.classList.add("is-done");
     if (isCurrent) item.classList.add("is-current");
     if (isLocked) item.classList.add("is-locked");
+
+    const isCollapsed = collapsedSteps.has(step.id) && editingStepId !== step.id;
+
+    if (isCollapsed) item.classList.add("is-collapsed");
+
+    const collapseBtn = document.createElement("button");
+
+    collapseBtn.type = "button";
+    collapseBtn.className = "skill-step-collapse";
+    collapseBtn.textContent = isCollapsed ? "▸" : "▾";
+    collapseBtn.title = isCollapsed ? "Show details" : "Hide details";
+    collapseBtn.setAttribute("aria-label", collapseBtn.title);
+    collapseBtn.onclick = () => toggleStepCollapsed(step.id);
+
+    item.appendChild(collapseBtn);
 
     // Checkbox
 
@@ -567,6 +883,10 @@ function renderSteps(container, skill) {
       body.appendChild(notes);
     }
 
+    const questsBlock = buildStepQuestsBlock(skill, step);
+
+    if (questsBlock) body.appendChild(questsBlock);
+
     item.appendChild(body);
 
     // Side: status + remove
@@ -605,6 +925,10 @@ function renderSteps(container, skill) {
     actionButton("↑", "Move up", () => moveStep(skill, step.id, -1), index === 0);
     actionButton("↓", "Move down", () => moveStep(skill, step.id, 1), index === steps.length - 1);
     actionButton("Edit", "Edit this step", () => startEditStep(step.id));
+    actionButton("+ Quest", "Make a quest for this step", () => {
+      questFormStepId = step.id;
+      renderRoadmap();
+    });
 
     const removeBtn = actionButton("Remove", "Remove this step", () => {
       removeStep(skill, step.id);

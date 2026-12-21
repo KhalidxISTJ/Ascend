@@ -1717,3 +1717,121 @@
     justify-content: flex-start;
   }
 }
+
+/* Quests linked to a step */
+.skill-step-quests {
+  margin-top: 10px;
+  padding-left: 10px;
+  border-left: 2px solid #3fb68b;
+  font-size: 0.9rem;
+  color: #c3cbe3;
+}
+
+.skill-step-quests .skill-step-label {
+  color: #3fb68b;
+}
+
+.step-quest-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 2px 0;
+}
+
+.step-quest-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.step-quest-unlink {
+  background: none;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  color: var(--rm-muted);
+  font-size: 0.75rem;
+  padding: 2px 6px;
+  cursor: pointer;
+}
+
+.step-quest-unlink:hover {
+  color: var(--rm-danger);
+  border-color: var(--rm-danger);
+}
+
+.step-quest-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.step-quest-input,
+.step-quest-form select {
+  background: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--rm-border-strong);
+  border-radius: 8px;
+  color: inherit;
+  font: inherit;
+  padding: 7px 10px;
+}
+
+.step-quest-row {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.step-quest-error {
+  color: var(--rm-danger);
+  font-size: 0.82rem;
+}
+
+.step-quest-buttons {
+  display: flex;
+  gap: 8px;
+}
+
+.step-quest-create,
+.step-quest-cancel {
+  border-radius: 8px;
+  border: 1px solid var(--rm-border-strong);
+  background: none;
+  color: inherit;
+  font: inherit;
+  padding: 6px 12px;
+  cursor: pointer;
+}
+
+.step-quest-create {
+  background: var(--rm-accent);
+  border-color: var(--rm-accent);
+  color: #fff;
+}
+
+/* Collapsed steps */
+.skill-step-collapse {
+  align-self: flex-start;
+  background: none;
+  border: none;
+  color: var(--rm-muted);
+  font-size: 1rem;
+  line-height: 1;
+  padding: 4px 2px;
+  cursor: pointer;
+}
+
+.skill-step-collapse:hover {
+  color: #fff;
+}
+
+.skill-step.is-collapsed .skill-step-project,
+.skill-step.is-collapsed .skill-step-notes,
+.skill-step.is-collapsed .skill-step-quests,
+.skill-step.is-collapsed .skill-step-actions {
+  display: none;
+}
+
+.skill-step.is-collapsed {
+  align-items: center;
+}

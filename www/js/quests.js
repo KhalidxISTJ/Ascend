@@ -513,6 +513,36 @@ if (questTimingModeElement) {
 // MUST DO - needs a first small action and a start + end time
 // =====================================================
 
+// "Skill → Step" for a quest linked to a Roadmap step (uses the live names when the skill tree is loaded)
+function getStepLinkLabel(quest) {
+  const link = quest.stepLink || {};
+  let skillName = link.skillName || "";
+  let stepTitle = link.stepTitle || "";
+
+  try {
+    const stack = typeof skillTree !== "undefined" && Array.isArray(skillTree) ? [...skillTree] : [];
+
+    while (stack.length) {
+      const node = stack.pop();
+
+      if (node && node.id === link.skillId) {
+        skillName = node.name || skillName;
+
+        const step = (node.steps || []).find((s) => s.id === link.stepId);
+
+        if (step) stepTitle = step.title;
+        else stepTitle = stepTitle + " (removed)";
+
+        break;
+      }
+
+      (node && node.children ? node.children : []).forEach((c) => stack.push(c));
+    }
+  } catch (e) {}
+
+  return skillName + " → " + stepTitle;
+}
+
 function escapeQuestText(text) {
   return String(text || "")
     .replace(/&/g, "&amp;")
@@ -1390,6 +1420,11 @@ function createQuestElement(quest) {
   if (quest.mustDo) {
     if (info) info += "<br>";
     info += "⚠️ Must do" + (quest.firstAction ? ": " + escapeQuestText(quest.firstAction) : "");
+  }
+
+  if (quest.stepLink) {
+    if (info) info += "<br>";
+    info += `🗺 For: ${escapeQuestText(getStepLinkLabel(quest))}`;
   }
 
   if (isChainedQuest(quest)) {
