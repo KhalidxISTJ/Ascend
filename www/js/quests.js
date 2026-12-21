@@ -1680,7 +1680,7 @@ function createQuestObject() {
     anchorWarning: "",
     dueDate: questDueDateElement.value,
     priority: questPriority.value,
-    section: currentSection,
+    section: (document.getElementById("questSectionPicker") || {}).value || currentSection,
     completed: isEditing ? editingQuest.completed : false,
     status: isEditing ? editingQuest.status : "active",
     skippedToday: isEditing ? editingQuest.skippedToday : false,
@@ -1829,6 +1829,7 @@ function startEditingQuest(quest) {
   questDueDateElement.value = quest.dueDate || "";
   questPriority.value = quest.priority;
   currentSection = quest.section;
+  syncSectionPicker(true);
 
   addQuestBtn.textContent = "Save Quest";
   if (questCreator) {
@@ -2456,6 +2457,7 @@ if (newQuestBtn && questCreator) {
   newQuestBtn.onclick = () => {
     questCreator.hidden = false;
     newQuestBtn.hidden = true;
+    syncSectionPicker(true);
   };
 }
 
@@ -2942,9 +2944,52 @@ function showStep(stepNumber) {
   wizardSteps.forEach((step) => {
     step.hidden = Number(step.dataset.step) != stepNumber
   })
+  if (stepNumber === 2) {
+    syncSectionPicker(false)
+  }
   if (stepNumber === 5) {
     updateReviewSummary()
   }
+}
+
+// Section dropdown in the wizard: pick which section the quest goes in (not just the tab you are on)
+function syncSectionPicker(reset) {
+  const step2 = document.querySelector('.wizard-step[data-step="2"]');
+
+  if (!step2) return;
+
+  let select = document.getElementById("questSectionPicker");
+
+  if (!select) {
+    const label = document.createElement("label");
+
+    label.htmlFor = "questSectionPicker";
+    label.textContent = "Section:";
+
+    select = document.createElement("select");
+    select.id = "questSectionPicker";
+
+    step2.appendChild(label);
+    step2.appendChild(select);
+  }
+
+  const want = reset ? currentSection : select.value || currentSection;
+  const names = Array.isArray(sections) ? [...sections] : [];
+
+  if (want && !names.includes(want)) names.push(want);
+
+  select.innerHTML = "";
+
+  names.forEach((name) => {
+    const opt = document.createElement("option");
+
+    opt.value = name;
+    opt.textContent = name;
+
+    select.appendChild(opt);
+  });
+
+  select.value = want;
 }
 
 function closeWizard() {
@@ -3528,6 +3573,7 @@ function openWizardForStepLink() {
 
   questCreator.hidden = false;
   newQuestBtn.hidden = true;
+  syncSectionPicker(true);
 
   updateStepLinkBanner();
 }
