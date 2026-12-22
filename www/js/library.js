@@ -110,6 +110,9 @@
     window.quill = new Quill(container, {
       theme: "snow",
       modules: {
+        // userOnly: loading a page (setContents) is not an undo step, so
+        // Ctrl+Z can never pull in the previously opened page's text.
+        history: { delay: 1000, maxStack: 200, userOnly: true },
         toolbar: {
           container: [
             [{ header: [1, 2, 3, false] }],
@@ -838,6 +841,8 @@
     }
     isRestoringHistory = false;
 
+    // Fresh page = fresh undo stack (Ctrl+Z must not cross into another page).
+    if (window.quill.history) window.quill.history.clear();
     clearHistory();
     saveCurrentState();
     renderPageList();
@@ -1336,4 +1341,4 @@
   document.addEventListener("DOMContentLoaded", () => {
     whenSyncReady(init);
   });
-})();
+})();
