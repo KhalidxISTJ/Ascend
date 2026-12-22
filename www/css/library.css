@@ -1096,3 +1096,46 @@ html { background-color: var(--bg-bottom, #0f1220); }
     overflow-y: auto;
   }
 }
+
+/* =====================================================
+   DRAG & DROP in the sidebar
+===================================================== */
+
+.library-page-item {
+  -webkit-touch-callout: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.library-page-item.drop-target {
+  outline: 2px solid #6c7bff;
+  outline-offset: -2px;
+  background: rgba(108, 123, 255, 0.28);
+}
+.library-page-list.drop-root {
+  outline: 2px dashed #6c7bff;
+  outline-offset: -3px;
+  border-radius: 10px;
+}
+.library-drag-ghost {
+  position: fixed;
+  z-index: 10000;
+  pointer-events: none;
+  transform: translate(12px, 12px);
+  max-width: 240px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: #2b3558;
+  color: #fff;
+  border: 1px solid #6c7bff;
+  font-size: 14px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4);
+  opacity: 0.95;
+}
+body.library-dragging {
+  -webkit-user-select: none;
+  user-select: none;
+  cursor: grabbing;
+}

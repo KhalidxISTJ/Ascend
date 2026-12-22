@@ -144,6 +144,7 @@
     });
 
     bindEvents();
+    setupDragAndDrop();
     renderPageList();
 
     if (library.selectedPageId) {
@@ -284,6 +285,7 @@
     const button = document.createElement("button");
     button.type = "button";
     button.className = "library-page-item";
+    button.dataset.pageId = page.id;
 
     if (page.id === library.selectedPageId) {
       button.classList.add("active");
@@ -1111,6 +1113,255 @@
   function updateHistoryButtons() {
     if (undoBtn) undoBtn.disabled = historyIndex <= 0;
     if (redoBtn) redoBtn.disabled = historyIndex >= history.length - 1;
+  }
+
+  /* =======================================================
+     DRAG & DROP (sidebar)
+     Move a page or folder into another page or folder.
+     Mouse: press and drag.  Touch: press and hold, then drag.
+     (Holding without moving still opens the page menu.)
+     Dropping a folder on the empty part of the list moves it to the top level.
+  ======================================================= */
+
+  // targetId === null means "top level" (only folders can live there).
+  function canDropInto(sourceId, targetId) {
+    const src = library.pages.find((p) => p.id === sourceId);
+    if (!src) return false;
+    if (targetId === null) return !!src.isFolder && !!src.parentId;
+    if (sourceId === targetId) return false;
+    if (src.parentId === targetId) return false;
+    if (getDescendantIds(sourceId).includes(targetId)) return false;
+    return library.pages.some((p) => p.id === targetId);
+  }
+
+  function movePageInto(sourceId, targetId) {
+    if (!canDropInto(sourceId, targetId)) return false;
+    flushPendingSave();
+    const src = library.pages.find((p) => p.id === sourceId);
+    src.parentId = targetId;
+    src.updatedAt = new Date().toISOString();
+    if (targetId) {
+      try {
+        localStorage.setItem("folderState_" + targetId, "open");
+      } catch {}
+    }
+    saveLibrary();
+    renderPageList();
+    // A folder view lists its children, so refresh it if one is open.
+    const sel = library.pages.find((p) => p.id === library.selectedPageId);
+    if (sel && (sel.isFolder || !sel.parentId)) openPage(sel.id);
+    return true;
+  }
+
+  function setupDragAndDrop() {
+    if (!pageList) return;
+    const scroller = pageList.closest(".library-sidebar") || pageList;
+    let st = null;
+    let suppressClickUntil = 0;
+    let lastTouchAt = 0;
+    let scrollRaf = 0;
+
+    // -> page id, null (empty list area = top level) or undefined (nowhere)
+    function targetAt(x, y) {
+      const el = document.elementFromPoint(x, y);
+      if (!el) return undefined;
+      const item = el.closest(".library-page-item");
+      if (item && pageList.contains(item)) return item.dataset.pageId;
+      if (pageList.contains(el) || el === scroller) return null;
+      return undefined;
+    }
+
+    function clearHighlights() {
+      pageList
+        .querySelectorAll(".drop-target")
+        .forEach((n) => n.classList.remove("drop-target"));
+      pageList.classList.remove("drop-root");
+    }
+
+    function startDrag() {
+      st.active = true;
+      const page = library.pages.find((p) => p.id === st.id);
+      const ghost = document.createElement("div");
+      ghost.className = "library-drag-ghost";
+      ghost.textContent =
+        (page && page.isFolder ? "📁 " : "📄 ") +
+        ((page && page.title) || "Untitled");
+      document.body.appendChild(ghost);
+      st.ghost = ghost;
+      document.body.classList.add("library-dragging");
+      const src = pageList.querySelector(
+        '.library-page-item[data-page-id="' + st.id + '"]',
+      );
+      if (src) src.classList.add("dragging");
+      autoScroll();
+    }
+
+    function updateDrag(x, y) {
+      st.x = x;
+      st.y = y;
+      st.ghost.style.left = x + "px";
+      st.ghost.style.top = y + "px";
+      clearHighlights();
+      const t = targetAt(x, y);
+      st.target = undefined;
+      if (t !== undefined && canDropInto(st.id, t)) {
+        st.target = t;
+        if (t === null) {
+          pageList.classList.add("drop-root");
+        } else {
+          const item = pageList.querySelector(
+            '.library-page-item[data-page-id="' + t + '"]',
+          );
+          if (item) item.classList.add("drop-target");
+        }
+      }
+    }
+
+    // keeps the sidebar scrolling while you hold near its top or bottom edge
+    function autoScroll() {
+      if (!st || !st.active) return;
+      const r = scroller.getBoundingClientRect();
+      if (st.y < r.top + 50) scroller.scrollTop -= 10;
+      else if (st.y > r.bottom - 50) scroller.scrollTop += 10;
+      scrollRaf = requestAnimationFrame(autoScroll);
+    }
+
+    function cleanup() {
+      cancelAnimationFrame(scrollRaf);
+      if (st) {
+        clearTimeout(st.timer);
+        if (st.ghost) st.ghost.remove();
+      }
+      clearHighlights();
+      pageList
+        .querySelectorAll(".dragging")
+        .forEach((n) => n.classList.remove("dragging"));
+      document.body.classList.remove("library-dragging");
+      st = null;
+    }
+
+    function finish(drop) {
+      if (!st) return;
+      const wasActive = st.active;
+      const id = st.id;
+      const target = st.target;
+      cleanup();
+      if (wasActive) suppressClickUntil = Date.now() + 350;
+      if (drop && wasActive && target !== undefined) movePageInto(id, target);
+    }
+
+    // ---- mouse ----
+    pageList.addEventListener("mousedown", (e) => {
+      if (e.button !== 0 || Date.now() - lastTouchAt < 800) return;
+      const item = e.target.closest(".library-page-item");
+      if (!item || !item.dataset.pageId) return;
+      st = {
+        id: item.dataset.pageId,
+        sx: e.clientX,
+        sy: e.clientY,
+        x: e.clientX,
+        y: e.clientY,
+        active: false,
+        touch: false,
+      };
+    });
+    document.addEventListener("mousemove", (e) => {
+      if (!st || st.touch) return;
+      if (!st.active) {
+        if (Math.hypot(e.clientX - st.sx, e.clientY - st.sy) < 6) return;
+        startDrag();
+      }
+      updateDrag(e.clientX, e.clientY);
+    });
+    document.addEventListener("mouseup", () => {
+      if (st && !st.touch) finish(true);
+    });
+
+    // ---- touch: hold, then drag ----
+    pageList.addEventListener(
+      "touchstart",
+      (e) => {
+        lastTouchAt = Date.now();
+        if (e.touches.length !== 1) return finish(false);
+        const item = e.target.closest(".library-page-item");
+        if (!item || !item.dataset.pageId) return;
+        const t = e.touches[0];
+        st = {
+          id: item.dataset.pageId,
+          sx: t.clientX,
+          sy: t.clientY,
+          x: t.clientX,
+          y: t.clientY,
+          active: false,
+          touch: true,
+          moved: false,
+        };
+        st.timer = setTimeout(() => {
+          if (!st) return;
+          startDrag();
+          updateDrag(st.x, st.y);
+          if (navigator.vibrate) navigator.vibrate(20);
+        }, 380);
+      },
+      { passive: true },
+    );
+    document.addEventListener(
+      "touchmove",
+      (e) => {
+        if (!st || !st.touch) return;
+        const t = e.touches[0];
+        if (!st.active) {
+          // moved before the hold finished: the person is scrolling
+          if (Math.hypot(t.clientX - st.sx, t.clientY - st.sy) > 10) cleanup();
+          return;
+        }
+        e.preventDefault(); // stop the list from scrolling under the drag
+        if (Math.hypot(t.clientX - st.sx, t.clientY - st.sy) > 10)
+          st.moved = true;
+        updateDrag(t.clientX, t.clientY);
+      },
+      { passive: false },
+    );
+    document.addEventListener("touchend", () => {
+      lastTouchAt = Date.now();
+      if (!st || !st.touch) return;
+      if (st.active && !st.moved) {
+        // held without dragging: show the page menu instead
+        const page = library.pages.find((p) => p.id === st.id);
+        const x = st.x;
+        const y = st.y;
+        finish(false);
+        if (page) showPageContextMenu(x, y, page, null);
+        return;
+      }
+      finish(true);
+    });
+    document.addEventListener("touchcancel", () => {
+      if (st && st.touch) finish(false);
+    });
+
+    // the browser's own long-press menu would fight the drag
+    pageList.addEventListener(
+      "contextmenu",
+      (e) => {
+        if (Date.now() - lastTouchAt < 1500 || (st && st.active)) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+    // a drag must not also count as a click (it would open the page)
+    pageList.addEventListener(
+      "click",
+      (e) => {
+        if (Date.now() < suppressClickUntil) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
   }
 
   /* =======================================================
