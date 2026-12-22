@@ -23,6 +23,7 @@
     sections: [],
     pages: [],
     selectedPageId: null,
+    trash: [],
   };
 
   window.quill = null;
@@ -90,6 +91,7 @@
 
     runLegacyLibraryMigration();
     loadLibrary();
+    if (purgeOldTrash()) saveLibrary();
 
     console.log("Library loaded:", library);
 
@@ -145,6 +147,7 @@
 
     bindEvents();
     setupDragAndDrop();
+    setupTrash();
     renderPageList();
 
     if (library.selectedPageId) {
@@ -729,24 +732,28 @@
     return result;
   }
 
-  // Deletes a page AND everything inside it, after one confirm that says how
-  // many pages will go. Without this, deleting a folder left its children in
-  // storage with a parentId that no longer exists, so they became hidden
-  // orphans (stored, synced, but never shown in the sidebar).
-  // Returns true if it deleted, false if the user cancelled.
-  // Does not save or re-render; the caller does that.
+  // Deletes a page AND everything inside it by moving the whole tree to the
+  // Trash (library.trash) so it can be restored for 30 days. Children go with
+  // it, otherwise they would be left behind as hidden orphans (stored, synced,
+  // but never shown in the sidebar).
+  // No confirm any more: a toast with Undo is shown instead.
+  // Always returns true. Does not save or re-render; the caller does that.
   function deletePageTree(page) {
+    flushPendingSave();
     const descendantIds = getDescendantIds(page.id);
     const total = descendantIds.length + 1;
-
-    const message =
-      total === 1
-        ? `Delete "${page.title}"?`
-        : `Delete "${page.title}" and everything inside it? This will delete ${total} pages.`;
-
-    if (!window.confirm(message)) return false;
-
     const doomed = new Set([page.id, ...descendantIds]);
+
+    if (!Array.isArray(library.trash)) library.trash = [];
+    const entry = {
+      id: createId(),
+      title: page.title || "Untitled",
+      deletedAt: Date.now(),
+      parentId: page.parentId || null,
+      rootId: page.id,
+      pages: library.pages.filter((p) => doomed.has(p.id)),
+    };
+    library.trash.push(entry);
 
     library.sections.forEach((section) => {
       section.pages = section.pages.filter((id) => !doomed.has(id));
@@ -758,6 +765,18 @@
     }
 
     doomed.forEach((id) => localStorage.removeItem("folderState_" + id));
+
+    const label = entry.title;
+    showToast(
+      total === 1
+        ? `"${label}" moved to Trash`
+        : `"${label}" and ${total - 1} page${total - 1 === 1 ? "" : "s"} inside it moved to Trash`,
+      "Undo",
+      () => {
+        const id = restoreTrashEntry(entry.id);
+        if (id) openPage(id);
+      },
+    );
     return true;
   }
 
@@ -1113,6 +1132,245 @@
   function updateHistoryButtons() {
     if (undoBtn) undoBtn.disabled = historyIndex <= 0;
     if (redoBtn) redoBtn.disabled = historyIndex >= history.length - 1;
+  }
+
+  /* =======================================================
+     TRASH
+     Deleting a page or folder moves it (and everything inside it) here for
+     30 days instead of erasing it. Restore it from the Trash button.
+     library.trash = [{ id, title, deletedAt, parentId, rootId, pages: [...] }]
+  ======================================================= */
+
+  const TRASH_DAYS = 30;
+  const TRASH_MS = TRASH_DAYS * 24 * 60 * 60 * 1000;
+
+  function purgeOldTrash() {
+    if (!Array.isArray(library.trash)) {
+      library.trash = [];
+      return false;
+    }
+    const before = library.trash.length;
+    const cutoff = Date.now() - TRASH_MS;
+    library.trash = library.trash.filter((e) => e && e.deletedAt > cutoff);
+    return library.trash.length !== before;
+  }
+
+  function updateTrashButton() {
+    const btn = document.getElementById("libraryTrashBtn");
+    if (!btn) return;
+    const n = Array.isArray(library.trash) ? library.trash.length : 0;
+    btn.textContent = n > 0 ? `🗑️ Trash (${n})` : "🗑️ Trash";
+  }
+
+  function showToast(message, actionLabel, onAction) {
+    document.querySelectorAll(".library-toast").forEach((n) => n.remove());
+    const toast = document.createElement("div");
+    toast.className = "library-toast";
+    const text = document.createElement("span");
+    text.textContent = message;
+    toast.appendChild(text);
+    if (actionLabel) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.textContent = actionLabel;
+      btn.addEventListener("click", () => {
+        toast.remove();
+        onAction();
+      });
+      toast.appendChild(btn);
+    }
+    document.body.appendChild(toast);
+    setTimeout(() => toast.remove(), 9000);
+  }
+
+  // Puts a trashed page (and what was inside it) back. Returns the restored
+  // page id, or null if the entry no longer exists.
+  function restoreTrashEntry(entryId) {
+    if (!Array.isArray(library.trash)) return null;
+    const i = library.trash.findIndex((e) => e.id === entryId);
+    if (i < 0) return null;
+    const entry = library.trash[i];
+    const existing = new Set(library.pages.map((p) => p.id));
+    const now = new Date().toISOString();
+    const addToSection = (id) => {
+      if (library.sections.length > 0) {
+        library.sections[0].pages = library.sections[0].pages || [];
+        library.sections[0].pages.push(id);
+      }
+    };
+
+    let parentId = entry.parentId || null;
+    if (parentId && !existing.has(parentId)) {
+      // the folder it lived in is gone too: use a top-level holding folder
+      let holder = library.pages.find(
+        (p) => !p.parentId && p.title === "Restored from Trash",
+      );
+      if (!holder) {
+        holder = {
+          id: createId(),
+          title: "Restored from Trash",
+          parentId: null,
+          isFolder: true,
+          content: JSON.stringify({ ops: [] }),
+          createdAt: now,
+          updatedAt: now,
+        };
+        library.pages.push(holder);
+        addToSection(holder.id);
+      }
+      parentId = holder.id;
+    }
+
+    entry.pages.forEach((p) => {
+      if (existing.has(p.id)) return;
+      const copy = Object.assign({}, p);
+      if (p.id === entry.rootId) copy.parentId = parentId;
+      library.pages.push(copy);
+      addToSection(copy.id);
+    });
+
+    library.trash.splice(i, 1);
+    saveLibrary();
+    renderPageList();
+    return entry.rootId;
+  }
+
+  function openTrashModal() {
+    if (purgeOldTrash()) saveLibrary();
+
+    const overlay = document.createElement("div");
+    overlay.className = "library-trash-overlay";
+    const box = document.createElement("div");
+    box.className = "library-trash-box";
+    overlay.appendChild(box);
+
+    const close = () => {
+      overlay.remove();
+      document.removeEventListener("keydown", onKey);
+    };
+    const onKey = (e) => {
+      if (e.key === "Escape") close();
+    };
+    document.addEventListener("keydown", onKey);
+    overlay.addEventListener("click", (e) => {
+      if (e.target === overlay) close();
+    });
+
+    function render() {
+      box.innerHTML = "";
+      const head = document.createElement("div");
+      head.className = "library-trash-head";
+      const title = document.createElement("h3");
+      title.textContent = "🗑️ Trash";
+      head.appendChild(title);
+      const headBtns = document.createElement("div");
+      if (library.trash.length > 0) {
+        const emptyBtn = document.createElement("button");
+        emptyBtn.type = "button";
+        emptyBtn.className = "library-trash-danger";
+        emptyBtn.textContent = "Empty Trash";
+        emptyBtn.addEventListener("click", () => {
+          if (!confirm("Delete everything in the Trash forever? This cannot be undone.")) return;
+          library.trash = [];
+          saveLibrary();
+          render();
+        });
+        headBtns.appendChild(emptyBtn);
+      }
+      const x = document.createElement("button");
+      x.type = "button";
+      x.textContent = "✕";
+      x.addEventListener("click", close);
+      headBtns.appendChild(x);
+      head.appendChild(headBtns);
+      box.appendChild(head);
+
+      const note = document.createElement("p");
+      note.className = "library-trash-note";
+      note.textContent = `Deleted pages stay here for ${TRASH_DAYS} days.`;
+      box.appendChild(note);
+
+      if (library.trash.length === 0) {
+        const empty = document.createElement("p");
+        empty.className = "library-trash-empty";
+        empty.textContent = "Trash is empty.";
+        box.appendChild(empty);
+        return;
+      }
+
+      const list = document.createElement("div");
+      list.className = "library-trash-list";
+      [...library.trash]
+        .sort((a, b) => b.deletedAt - a.deletedAt)
+        .forEach((entry) => {
+          const row = document.createElement("div");
+          row.className = "library-trash-row";
+          const info = document.createElement("div");
+          info.className = "library-trash-info";
+          const name = document.createElement("div");
+          name.className = "library-trash-name";
+          name.textContent = entry.title || "Untitled";
+          const meta = document.createElement("div");
+          meta.className = "library-trash-meta";
+          const n = entry.pages.length;
+          const left = Math.max(
+            0,
+            Math.ceil((entry.deletedAt + TRASH_MS - Date.now()) / 86400000),
+          );
+          meta.textContent = `${n === 1 ? "1 page" : n + " pages"} · deleted ${new Date(entry.deletedAt).toLocaleString()} · ${left} day${left === 1 ? "" : "s"} left`;
+          info.appendChild(name);
+          info.appendChild(meta);
+          row.appendChild(info);
+
+          const restore = document.createElement("button");
+          restore.type = "button";
+          restore.textContent = "Restore";
+          restore.addEventListener("click", () => {
+            const id = restoreTrashEntry(entry.id);
+            if (id) {
+              close();
+              openPage(id);
+              showToast(`"${entry.title || "Untitled"}" restored`);
+            }
+          });
+          const del = document.createElement("button");
+          del.type = "button";
+          del.className = "library-trash-danger";
+          del.textContent = "Delete forever";
+          del.addEventListener("click", () => {
+            if (!confirm(`Delete "${entry.title || "Untitled"}" forever? This cannot be undone.`)) return;
+            library.trash = library.trash.filter((e) => e.id !== entry.id);
+            saveLibrary();
+            render();
+          });
+          row.appendChild(restore);
+          row.appendChild(del);
+          list.appendChild(row);
+        });
+      box.appendChild(list);
+    }
+
+    render();
+    document.body.appendChild(overlay);
+  }
+
+  function setupTrash() {
+    if (document.getElementById("libraryTrashBtn")) return;
+    const folderBtn = document.getElementById("newLibraryFolderBtnSidebar");
+    const header = document.querySelector(".library-sidebar-header");
+    if (!header) return;
+    const btn = document.createElement("button");
+    btn.id = "libraryTrashBtn";
+    btn.type = "button";
+    btn.title = "Deleted pages (kept for 30 days)";
+    btn.addEventListener("click", openTrashModal);
+    // keep the two buttons together on the right of the header
+    const wrap = document.createElement("div");
+    wrap.className = "library-sidebar-header-actions";
+    header.appendChild(wrap);
+    wrap.appendChild(btn);
+    if (folderBtn) wrap.appendChild(folderBtn);
+    updateTrashButton();
   }
 
   /* =======================================================
@@ -1510,9 +1768,10 @@
         ? parsed.pages.map(migratePage)
         : [];
       library.selectedPageId = parsed.selectedPageId || null;
+      library.trash = Array.isArray(parsed.trash) ? parsed.trash : [];
     } catch (error) {
       console.error("Ascend Library: Failed to load library.", error);
-      library = { sections: [], pages: [], selectedPageId: null };
+      library = { sections: [], pages: [], selectedPageId: null, trash: [] };
     }
   }
 
@@ -1524,6 +1783,7 @@
       if (typeof syncPush === "function") {
         syncPush();
       }
+      updateTrashButton();
     } catch (error) {
       console.error("Ascend Library: Failed to save library.", error);
     }
