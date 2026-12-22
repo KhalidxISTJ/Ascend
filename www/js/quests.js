@@ -1656,6 +1656,17 @@ function createQuestElement(quest) {
     buttons.appendChild(cancel);
   }
 
+  if (completed) {
+    const undo = document.createElement("button");
+    undo.textContent = "Undo";
+    undo.title = "Mark as not done (for example if you tapped Complete by accident)";
+    undo.onclick = (e) => {
+      e.stopPropagation();
+      uncompleteQuest(quest);
+    };
+    buttons.appendChild(undo);
+  }
+
   buttons.appendChild(toggle);
 
   li.appendChild(time);
@@ -1982,6 +1993,15 @@ function completeQuest(quest) {
     try { stopAlarmSound(); } catch (e) {}
   }
 
+  // Remember what this quest looked like before, so Undo can put it back
+  const undoInfo = {
+    interval: quest.interval,
+    nextReview: quest.nextReview,
+    nextDue: quest.nextDue,
+    ongoingOn: quest.ongoingOn,
+    hadHistoryToday: !!(quest.history && quest.history[getTodayString()]),
+  };
+
   if (quest.adaptive) {
     const answer = prompt("How was it? 1 = Easy, 2 = Okay, 3 = Struggled");
     if (!ratingMultiplier[answer]) return;
@@ -1992,6 +2012,7 @@ function completeQuest(quest) {
   }
 
 
+  quest.undoInfo = undoInfo;
   quest.status = "completed";
   quest.completed = true;
   quest.completedOn = getTodayString();
@@ -2019,6 +2040,66 @@ function completeQuest(quest) {
   saveQuests();
   resolveChainedQuests(); // quests that follow this one slide or pull earlier, reminders are re-planned
   scheduleQuestNotification();
+  renderQuests();
+
+  if (typeof updateDashboard === "function") {
+    updateDashboard();
+  }
+}
+
+// Undo a completion (for example it was tapped by accident): the quest goes back to active,
+// the XP it gave is taken back, and the streak, next due date and adaptive timing are restored.
+function uncompleteQuest(quest) {
+  if (!quest || quest.status !== "completed") return;
+
+  const info = quest.undoInfo || {};
+  const doneOn = quest.completedOn || getTodayString();
+
+  quest.status = "active";
+  quest.completed = false;
+  quest.completedOn = "";
+  quest.completedAt = null;
+  quest.startedAt = null;
+  quest.ongoingOn = null;
+  quest.cancelledToday = false;
+
+  // Streak: take away the tick this completion added (but not one that was already there)
+  if (quest.history && quest.history[doneOn] === true && info.hadHistoryToday !== true) {
+    delete quest.history[doneOn];
+  }
+
+  if (quest.recurring === "custom" && "nextDue" in info) {
+    quest.nextDue = info.nextDue || null;
+  }
+
+  if (quest.adaptive) {
+    if (typeof info.interval === "number") quest.interval = info.interval;
+    if ("nextReview" in info) quest.nextReview = info.nextReview;
+  }
+
+  delete quest.undoInfo;
+
+  // Take back the XP that completing gave
+  const reward = getQuestXPReward(quest);
+  if (typeof removeXP === "function") removeXP(reward);
+  const skill =
+    typeof findSkillByName === "function" && typeof skillTree !== "undefined"
+      ? findSkillByName(skillTree, quest.type)
+      : null;
+  if (skill) {
+    skill.xp -= reward;
+    while (skill.xp < 0 && skill.level > 1) {
+      skill.level--;
+      skill.xp += skill.level * 100;
+    }
+    if (skill.xp < 0) skill.xp = 0;
+    if (typeof saveSkillTree === "function") saveSkillTree();
+  }
+
+  saveQuests();
+  resolveChainedQuests(); // quests that follow it go back to their planned times
+  scheduleQuestNotification();
+  if (typeof requestReminderReschedule === "function") requestReminderReschedule();
   renderQuests();
 
   if (typeof updateDashboard === "function") {
@@ -2516,7 +2597,7 @@ function reviveDueQuests() {
 // XP REWARD SYSTEM
 // =====================
 
-function giveQuestXP(quest) {
+function getQuestXPReward(quest) {
   const rewards = {
     Easy: 10,
     Medium: 25,
@@ -2524,7 +2605,11 @@ function giveQuestXP(quest) {
     Extreme: 100,
   };
 
-  const reward = rewards[quest.difficulty] || 10;
+  return rewards[quest.difficulty] || 10;
+}
+
+function giveQuestXP(quest) {
+  const reward = getQuestXPReward(quest);
 
   if (typeof addXP === "function") {
     addXP(reward);
