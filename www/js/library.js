@@ -92,6 +92,7 @@
     runLegacyLibraryMigration();
     loadLibrary();
     if (purgeOldTrash()) saveLibrary();
+    libraryReady = true;
 
     console.log("Library loaded:", library);
 
@@ -158,6 +159,7 @@
       showEmptyState();
     }
 
+    updateTrashButton();
     console.log("Init complete");
   }
 
@@ -1235,7 +1237,15 @@
     return entry.rootId;
   }
 
+  // false until init() has loaded the (synced) Library, so the Trash can't
+  // show up empty just because the data hasn't arrived yet.
+  let libraryReady = false;
+
   function openTrashModal() {
+    if (!libraryReady) {
+      showToast("Still loading your Library. Try again in a moment.");
+      return;
+    }
     if (purgeOldTrash()) saveLibrary();
 
     const overlay = document.createElement("div");
@@ -1850,6 +1860,9 @@
   // init(), so the page never loads or saves against a stale pre-sync
   // "null_" copy while the real signed-in prefix is still resolving.
   document.addEventListener("DOMContentLoaded", () => {
+    // The Trash button doesn't depend on the synced data, so show it right
+    // away instead of after the (sometimes slow) sync finishes.
+    setupTrash();
     whenSyncReady(init);
   });
 })();
