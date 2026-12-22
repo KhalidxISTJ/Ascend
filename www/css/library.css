@@ -1036,3 +1036,63 @@ html { background-color: var(--bg-bottom, #0f1220); }
   .library-empty-state { min-height: 220px; }
   .library-page-actions { justify-content: flex-start; flex-wrap: wrap; }
 }
+
+/* =====================================================
+   LONG PAGES SCROLL INSIDE THE EDITOR (not the whole page)
+   Desktop: the Library fills the screen; sidebar and text scroll on their own.
+   Phone: the writing box has a max height and scrolls inside.
+===================================================== */
+
+@media (min-width: 801px) {
+  .library-layout {
+    height: calc(100vh - 150px);
+    min-height: 0;
+    overflow: hidden;
+  }
+  .library-sidebar {
+    min-height: 0;
+    max-height: none;
+    height: 100%;
+    overflow-y: auto;
+  }
+  .library-editor {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    height: 100%;
+    overflow: hidden;
+    padding-bottom: 24px;
+  }
+  .library-page-view:not(.hidden) {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: min(100%, 950px);
+  }
+  .library-page-view > * { flex-shrink: 0; }
+  .library-page-view > #editor-container,
+  .library-page-view > #folderView {
+    flex: 1 1 auto;
+    min-height: 0 !important;
+  }
+  #editor-container.ql-container.ql-snow {
+    height: auto;
+    min-height: 0 !important;
+    overflow: hidden;
+  }
+  #editor-container .ql-editor {
+    height: 100%;
+    overflow-y: auto;
+  }
+  #folderView { overflow-y: auto; }
+}
+
+@media (max-width: 800px) {
+  #editor-container.ql-container.ql-snow { min-height: 300px !important; }
+  #editor-container .ql-editor {
+    max-height: 65vh;
+    max-height: 65dvh;
+    overflow-y: auto;
+  }
+}
