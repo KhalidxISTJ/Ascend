@@ -51,12 +51,41 @@ function writeMustDoState(map) {
 
 // ---- when is a quest allowed to alert? ----
 
+// An Anytime Must do quest has no time of its own. It rings at the Anytime times from the settings
+// (12:00, 17:00 and 21:00 unless he changed them) and stays due until the end of the day.
+// On the day it was created it only uses the times that come after it was made.
+function mustDoAnytimeSlots(quest, day) {
+  const settings = getNotifSettings();
+  const made = Number(quest.createdAt);
+  return getAnytimeTimes(settings)
+    .map((t) => {
+      const [hh, mm] = t.split(":").map(Number);
+      return new Date(day.getFullYear(), day.getMonth(), day.getDate(), hh, mm, 0);
+    })
+    .sort((a, b) => a - b)
+    .filter((d) => !(Number.isFinite(made) && getDateString(new Date(made)) === getDateString(day) && d.getTime() < made));
+}
+
+// Can this Must do quest ring? (a start time, with or without an end time, or the Anytime box)
+function mustDoHasWindow(q) {
+  if (!q.mustDo || q.adaptive) return false;
+  return q.noTime ? true : !!q.startTime; // no end time = due until the end of the day
+}
+
 function mustDoStartDate(quest, now) {
+  if (quest.noTime) {
+    const slots = mustDoAnytimeSlots(quest, now);
+    // No Anytime time left today (made after the last one): not due today
+    return slots.length ? slots[0] : new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1, 0, 0, 0);
+  }
   const [hh, mm] = quest.startTime.split(":").map(Number);
   return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
 }
 
 function mustDoEndDate(quest, now) {
+  if (quest.noTime || !quest.endTime) {
+    return new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 0);
+  }
   const [hh, mm] = quest.endTime.split(":").map(Number);
   return new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0);
 }
@@ -83,7 +112,7 @@ function pickMustDoToShow(now) {
   const nowMs = now.getTime();
 
   const due = quests
-    .filter((q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive)
+    .filter((q) => mustDoHasWindow(q))
     .filter((q) => !q.completed && !q.cancelledToday && skips[q.createdAt] !== todayKey)
     .filter((q) => !quiet || q.remindInQuiet) // quiet hours only let through quests set to "remind in quiet hours"
     .filter((q) => !isQuestHidden(q)) // hidden quests never alert until their hide date passes
@@ -152,7 +181,7 @@ function showMustDoScreen(quest, mode) {
   const map = readMustDoState();
   const rec = map[quest.createdAt] || { snoozes: 0 };
   const left = MUSTDO_MAX_SNOOZES - rec.snoozes;
-  const time = `${quest.startTime} – ${quest.endTime}`;
+  const time = quest.noTime ? "Anytime" : quest.endTime ? `${quest.startTime} – ${quest.endTime}` : `From ${quest.startTime}`;
   const action = quest.firstAction ? escapeQuestText(quest.firstAction) : "";
 
   if (mode === "checkin") {
@@ -421,9 +450,7 @@ function computeMustDoAlarms(now) {
   const map = readMustDoState();
   const alarms = [];
 
-  const candidates = quests.filter(
-    (q) => q.mustDo && q.startTime && q.endTime && !q.noTime && !q.adaptive
-  );
+  const candidates = quests.filter((q) => mustDoHasWindow(q));
 
   candidates.forEach((quest) => {
     for (let offset = 0; offset < MUSTDO_ALARM_DAYS; offset++) {
@@ -440,12 +467,16 @@ function computeMustDoAlarms(now) {
         loud: mustDoIsLoud(quest),
       };
 
-      // 1) the quest's own start time
-      const start = mustDoStartDate(quest, day);
-      if (start.getTime() > nowMs) {
-        const at = mustDoPushOutOfQuiet(start, settings, quest);
+      // 1) the quest's own start time (an Anytime quest rings at each of the Anytime times)
+      const starts = quest.noTime ? mustDoAnytimeSlots(quest, day) : [mustDoStartDate(quest, day)];
+      const start = starts.length ? starts[0] : null;
+      const todayRec = offset === 0 ? map[quest.createdAt] : null;
+      starts.forEach((st) => {
+        if (st.getTime() <= nowMs) return;
+        if (todayRec && todayRec.okUntil > st.getTime()) return; // said "Yes, still doing it": quiet until then
+        const at = mustDoPushOutOfQuiet(st, settings, quest);
         alarms.push({ ...base, at: at.getTime(), kind: "start" });
-      }
+      });
 
       // 2) things already waiting today: end of a snooze, the "Still doing it?" check, end of a Yes
       if (offset === 0) {
@@ -454,9 +485,9 @@ function computeMustDoAlarms(now) {
           const waits = [];
           if (rec.snoozedUntil > nowMs) waits.push({ t: rec.snoozedUntil, kind: "snooze" });
           if (rec.startedAt && rec.checkAt > nowMs) waits.push({ t: rec.checkAt, kind: "checkin" });
-          if (rec.okUntil > nowMs) waits.push({ t: rec.okUntil, kind: "back" });
+          if (rec.okUntil > nowMs && !quest.noTime) waits.push({ t: rec.okUntil, kind: "back" }); // an Anytime quest rings again at its next Anytime time instead
           waits.forEach((w) => {
-            if (w.t < start.getTime()) return; // the quest's start was moved later than this: not due yet
+            if (!start || w.t < start.getTime()) return; // the quest's start was moved later than this: not due yet
             const at = mustDoPushOutOfQuiet(new Date(w.t), settings, quest);
             alarms.push({ ...base, at: at.getTime(), kind: w.kind });
           });

@@ -591,9 +591,8 @@ function updateMustDoUI() {
   const on = questMustDoElement ? questMustDoElement.checked : false;
   if (mustDoContainer) mustDoContainer.hidden = !on;
   if (noTimeBox) {
-    // A must-do quest needs a real time window, so it can't be an Anytime quest
-    if (on) noTimeBox.checked = false;
-    noTimeBox.disabled = on;
+    // An Anytime Must do quest is allowed: it rings at the Anytime times from the notification settings
+    noTimeBox.disabled = false;
     updateTimeInputsLock();
   }
   if (!on) showMustDoError("");
@@ -607,16 +606,19 @@ function getMustDoProblem() {
   }
   // Prayer quests get their end from the prayer times (set automatically), so no end time is needed here
   if (editingQuest && editingQuest.isPrayer) return "";
+  // Anytime quests have no time of their own: they ring at the Anytime times
+  if (!isChainedMode() && noTimeBox && noTimeBox.checked) return "";
   if (isChainedMode()) {
     if (readChainForm().endMode === "none") {
       return "A must-do quest needs an end: pick 'It lasts a set number of minutes' or 'It ends at a set time'.";
     }
     return "";
   }
-  if (!questStartTimeElement.value || !questEndTimeElement.value) {
-    return "A must-do quest needs a start time and an end time.";
+  if (!questStartTimeElement.value) {
+    return "A must-do quest needs a start time (or tick Anytime).";
   }
-  if (questEndTimeElement.value <= questStartTimeElement.value) {
+  // No end time is fine: the quest stays due until the end of the day
+  if (questEndTimeElement.value && questEndTimeElement.value <= questStartTimeElement.value) {
     return "The end time must be after the start time.";
   }
   return "";
@@ -1567,7 +1569,7 @@ function createQuestElement(quest) {
     <br>
     Status: ${due.text}
     <br>
-    ${quest.noTime ? "⚪ Anytime" : `🕓 ${formatTime(startTime)} - ${formatTime(endTime)}`}
+    ${quest.noTime ? "⚪ Anytime" : `🕓 ${formatTime(startTime)}${endTime ? " - " + formatTime(endTime) : ""}`}
   `;
   if ((recurring === "daily" || recurring === "weekly") && streakEnabled) {
     details.appendChild(createStreakGrid(quest))
