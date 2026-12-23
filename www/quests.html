@@ -56,6 +56,13 @@
               <label for="questPageLink">Library page <span class="opt">(optional)</span></label>
               <select id="questPageLink"></select>
               <small>The quest gets an "Open page" link to this page or folder in your Library.</small>
+              <label for="questAttachTo">Attach to a quest <span class="opt">(optional)</span></label>
+              <select id="questAttachTo"></select>
+              <small>Makes this a focus skill that lives inside another quest (for example Fortnite practice). It has no time of its own and shows in that quest's card.</small>
+              <div id="skillOptions" hidden>
+                <label class="check-row" for="skillPinned"><input type="checkbox" id="skillPinned"><span>📌 Pin <small>(always shown in the card, even when not due)</small></span></label>
+                <label class="check-row" for="skillAdaptive"><input type="checkbox" id="skillAdaptive"><span>🧠 Adaptive skill <small>(comes back sooner or later depending on how it went)</small></span></label>
+              </div>
               <div id="wizardNameError" class="wizard-error" hidden></div>
             </div>
 
@@ -79,6 +86,11 @@
                 <option value="Medium" selected>Medium</option>
                 <option value="Low">Low</option>
               </select>
+              <div id="skillSlotsRow" hidden>
+                <label for="questSkillSlots">Attached skills shown at once</label>
+                <input type="number" id="questSkillSlots" min="1" max="12" step="1" value="3">
+                <small>This quest has skills attached. Only this many show in its card (pinned first, then the ones that are due). The rest wait under "More skills".</small>
+              </div>
             </div>
 
             <div class="wizard-step" data-step="3">

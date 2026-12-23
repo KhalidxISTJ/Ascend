@@ -54,6 +54,12 @@ const chainErrorElement = document.getElementById("chainError")
 const customIntervalContainer = document.getElementById("customIntervalContainer")
 const questRepeatEveryElement = document.getElementById("questRepeatEvery")
 const questPageLinkElement = document.getElementById("questPageLink")
+const questAttachToElement = document.getElementById("questAttachTo")
+const skillOptionsElement = document.getElementById("skillOptions")
+const skillPinnedElement = document.getElementById("skillPinned")
+const skillAdaptiveElement = document.getElementById("skillAdaptive")
+const skillSlotsRow = document.getElementById("skillSlotsRow")
+const questSkillSlotsElement = document.getElementById("questSkillSlots")
 const wizardNameError = document.getElementById("wizardNameError")
 const repeatError = document.getElementById("repeatError")
 const wizardTitleElement = document.getElementById("wizardTitle")
@@ -459,6 +465,7 @@ function showChainError(message) {
 
 // Returns a message if the chain settings are not good, or "" if fine (or not chained)
 function getChainProblem() {
+  if (isSkillMode()) return "";
   if (!isChainedMode()) return "";
   const v = readChainForm();
   if (v.anchorId === null) return "Pick the quest this one follows.";
@@ -581,6 +588,91 @@ function getStepLinkLabel(quest) {
 }
 
 // =====================================================
+// FOCUS SKILLS - a quest can be attached to another quest
+// =====================================================
+// A skill quest has attachedTo = the parent quest's createdAt. It has no time of its
+// own, never shows on Home and sends no reminders. It lives inside the parent's card.
+// Fields: attachedTo, pinned, skillAdaptive, skillGap (days), skillNextDue (date key),
+// skillLog { dateKey: "held" | "mostly" | "not" }. A parent keeps skillSlots (default 3).
+
+const DEFAULT_SKILL_SLOTS = 3;
+
+function isSkill(quest) {
+  return !!quest && quest.attachedTo !== undefined && quest.attachedTo !== null && quest.attachedTo !== "";
+}
+
+function getSkillParent(skill) {
+  if (!isSkill(skill)) return null;
+  return quests.find((q) => String(q.createdAt) === String(skill.attachedTo) && q !== skill) || null;
+}
+
+function getSkillsOf(parent) {
+  if (!parent) return [];
+  return quests.filter((q) => isSkill(q) && String(q.attachedTo) === String(parent.createdAt));
+}
+
+function getSkillSlots(parent) {
+  const n = Math.floor(Number(parent && parent.skillSlots));
+  return n >= 1 && n <= 12 ? n : DEFAULT_SKILL_SLOTS;
+}
+
+function isSkillMode() {
+  return !!(questAttachToElement && questAttachToElement.value);
+}
+
+function describeQuestForPicker(q) {
+  const when = q.noTime || !q.startTime ? "Anytime" : formatTime(q.startTime);
+  return `${q.name} (${when})`;
+}
+
+// Fill the "Attach to a quest" picker: normal quests only, never itself or another skill
+function fillAttachPicker(selectedId, selfQuest) {
+  if (!questAttachToElement) return;
+  questAttachToElement.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = "None (a normal quest)";
+  questAttachToElement.appendChild(none);
+  const candidates = quests
+    .filter((q) => !isSkill(q) && q !== selfQuest && !q.isPrayer)
+    .sort((a, b) => String(a.name).localeCompare(String(b.name)));
+  candidates.forEach((q) => {
+    const opt = document.createElement("option");
+    opt.value = String(q.createdAt);
+    opt.textContent = describeQuestForPicker(q);
+    questAttachToElement.appendChild(opt);
+  });
+  if (selectedId && !candidates.some((q) => String(q.createdAt) === String(selectedId))) {
+    const opt = document.createElement("option");
+    opt.value = String(selectedId);
+    opt.textContent = "(the quest it was attached to is gone)";
+    questAttachToElement.appendChild(opt);
+  }
+  questAttachToElement.value = selectedId ? String(selectedId) : "";
+  refreshSkillUI();
+}
+
+// Show the skill options and the right step count when "Attach to" changes
+function refreshSkillUI() {
+  const skill = isSkillMode();
+  if (skillOptionsElement) skillOptionsElement.hidden = !skill;
+  if (typeof currentStep !== "undefined" && typeof showStep === "function") showStep(currentStep);
+}
+
+// A skill has no time and no repeat, so it skips steps 3 and 4
+function getWizardStepOrder() {
+  return isSkillMode() ? [1, 2, 5] : [1, 2, 3, 4, 5];
+}
+
+function stepAfter(step, direction) {
+  const order = getWizardStepOrder();
+  const i = order.indexOf(step);
+  const at = i === -1 ? order.findIndex((n) => n > step) : i;
+  const next = order[Math.min(order.length - 1, Math.max(0, at + direction))];
+  return next === undefined ? step : next;
+}
+
+// =====================================================
 // LIBRARY PAGE LINK - a quest can point to a Library page or folder
 // =====================================================
 // A quest keeps pageLink = { pageId, title }. The Library itself is read from the
@@ -688,6 +780,7 @@ function updateMustDoUI() {
 
 // Returns a message if a must-do quest is not complete yet, or "" if it is fine
 function getMustDoProblem() {
+  if (isSkillMode()) return "";
   if (!questMustDoElement || !questMustDoElement.checked) return "";
   if (!questFirstActionElement.value.trim()) {
     return "Type the small first action (for example: open the zyBook).";
@@ -1412,7 +1505,7 @@ function renderQuests() {
       continue;
     }
 
-    if (!isQuestScheduledToday(quest) || isQuestHidden(quest)) {
+    if (isSkill(quest) || !isQuestScheduledToday(quest) || isQuestHidden(quest)) {
       const li = createQuestElement(quest);
       notTodayQuestList.appendChild(li);
       continue;
@@ -1555,6 +1648,8 @@ function createQuestElement(quest) {
   if (isQuestHidden(quest)) {
     if (info) info += "<br>";
     info += `⏸ Hidden until ${formatDate(quest.hiddenUntil)}`;
+  } else if (isSkill(quest)) {
+    // skills have their own line below
   } else if (isQuestPausedFromHome(quest)) {
     if (info) info += "<br>";
     info += `⏸ Hidden from Home until ${formatDate(getAdaptivePausedUntil())}`;
@@ -1637,6 +1732,14 @@ function createQuestElement(quest) {
     info = quest.noTime ? "⚪ Anytime" : "No Time";
   } else if (quest.noTime) {
     info = "⚪ Anytime<br>" + info;
+  }
+
+  if (isSkill(quest)) {
+    const parent = getSkillParent(quest);
+    info = `🎯 Skill for: ${parent ? escapeQuestText(parent.name) : "(quest is gone, attach it to another one)"}`;
+    info += quest.pinned ? " · 📌 Pinned" : "";
+    info += quest.skillAdaptive ? ` · 🧠 Adaptive (gap ${Number(quest.skillGap) || 1} d)` : " · every day";
+    if (isQuestHidden(quest)) info += `<br>⏸ Hidden until ${formatDate(quest.hiddenUntil)}`;
   }
 
   // Focus Timer: total time spent focusing on this quest
@@ -1722,7 +1825,9 @@ function createQuestElement(quest) {
   del.textContent = "Delete";
   del.onclick = (e) => {
     e.stopPropagation();
-    if (!confirm(`Delete "${quest.name}"? This can't be undone.`)) return;
+    const attachedCount = getSkillsOf(quest).length;
+    const attachedNote = attachedCount ? `\n\nIts ${attachedCount} attached skill${attachedCount === 1 ? "" : "s"} will be kept (you can attach them to another quest).` : "";
+    if (!confirm(`Delete "${quest.name}"? This can't be undone.${attachedNote}`)) return;
     quests = quests.filter((q) => q !== quest);
     saveQuests();
     resolveChainedQuests(); // quests that followed it get a warning and keep their last time
@@ -1845,7 +1950,7 @@ function createQuestObject() {
   const randomColor =
     defaultColors[Math.floor(Math.random() * defaultColors.length)];
 
-  return {
+  const obj = {
     name: questInput.value.trim(),
     type: questCategoryElement.value,
     difficulty: questDifficultyElement.value,
@@ -1888,7 +1993,41 @@ function createQuestObject() {
     firstAction: questMustDoElement && questMustDoElement.checked && questFirstActionElement
       ? questFirstActionElement.value.trim()
       : "",
+    attachedTo: null,
+    pinned: false,
+    skillAdaptive: false,
+    skillGap: isEditing ? (Number(editingQuest.skillGap) || 1) : 1,
+    skillNextDue: isEditing ? (editingQuest.skillNextDue || "") : "",
+    skillLog: isEditing ? (editingQuest.skillLog || {}) : {},
+    skillSlots: isEditing && editingQuest.skillSlots ? editingQuest.skillSlots : DEFAULT_SKILL_SLOTS,
   };
+  return applySkillFields(obj);
+}
+
+// Fill in (or clear) the skill fields from the form. A skill has no time and no repeat.
+function applySkillFields(obj) {
+  if (questSkillSlotsElement && skillSlotsRow && !skillSlotsRow.hidden) {
+    const n = Math.floor(Number(questSkillSlotsElement.value));
+    obj.skillSlots = n >= 1 && n <= 12 ? n : DEFAULT_SKILL_SLOTS;
+  }
+  if (!isSkillMode()) return obj;
+  obj.attachedTo = questAttachToElement.value;
+  if (/^\d+$/.test(obj.attachedTo)) obj.attachedTo = Number(obj.attachedTo);
+  obj.pinned = !!(skillPinnedElement && skillPinnedElement.checked);
+  obj.skillAdaptive = !!(skillAdaptiveElement && skillAdaptiveElement.checked);
+  obj.recurring = "none";
+  obj.repeatDays = [];
+  obj.startTime = "";
+  obj.endTime = "";
+  obj.anchor = null;
+  obj.noTime = true;
+  obj.dueDate = "";
+  obj.mustDo = false;
+  obj.firstAction = "";
+  obj.remindInQuiet = false;
+  obj.adaptive = false;
+  obj.streakEnabled = true;
+  return obj;
 }
 
 // =====================
@@ -1932,6 +2071,10 @@ function resetQuestForm() {
   pendingStepLink = null;
   updateStepLinkBanner();
   fillPageLinkPicker("");
+  if (skillPinnedElement) skillPinnedElement.checked = false;
+  if (skillAdaptiveElement) skillAdaptiveElement.checked = false;
+  if (questSkillSlotsElement) questSkillSlotsElement.value = DEFAULT_SKILL_SLOTS;
+  fillAttachPicker("", null);
   showWizardNameError("");
   showRepeatError("");
   if (wizardTitleElement) wizardTitleElement.textContent = "Create a quest";
@@ -1956,6 +2099,10 @@ function startEditingQuest(quest) {
   editingQuest = quest;
   if (wizardTitleElement) wizardTitleElement.textContent = "Edit quest";
   fillPageLinkPicker(quest.pageLink ? quest.pageLink.pageId : "", quest.pageLink ? quest.pageLink.title : "");
+  if (skillPinnedElement) skillPinnedElement.checked = !!quest.pinned;
+  if (skillAdaptiveElement) skillAdaptiveElement.checked = !!quest.skillAdaptive;
+  if (questSkillSlotsElement) questSkillSlotsElement.value = getSkillSlots(quest);
+  fillAttachPicker(isSkill(quest) ? quest.attachedTo : "", quest);
 
   questInput.value = quest.name;
   questNotesElement.value = quest.notes || "";
@@ -2612,6 +2759,7 @@ function isAdaptivePaused() {
 
 function isQuestPausedFromHome(quest) {
   if (!quest) return false;
+  if (isSkill(quest)) return true; // skills live inside their parent quest, never on Home
   return isQuestHidden(quest) || (!!quest.adaptive && isAdaptivePaused());
 }
 
@@ -2762,6 +2910,7 @@ if (newQuestBtn && questCreator) {
     newQuestBtn.hidden = true;
     syncSectionPicker(true);
     fillPageLinkPicker("");
+    fillAttachPicker("", null);
     showStep(currentStep);
     questInput.focus();
   };
@@ -3273,19 +3422,26 @@ function showStep(stepNumber) {
     updateReviewSummary()
   }
   // Step counter, progress bar and the buttons that make sense on this step
-  if (wizardStepLabel) wizardStepLabel.textContent = `Step ${stepNumber} of ${WIZARD_STEP_NAMES.length}`
+  const order = getWizardStepOrder()
+  const position = Math.max(0, order.indexOf(stepNumber)) + 1
+  if (wizardStepLabel) wizardStepLabel.textContent = `Step ${position} of ${order.length}`
   if (wizardStepName) wizardStepName.textContent = WIZARD_STEP_NAMES[stepNumber - 1] || ""
-  if (wizardBarFill) wizardBarFill.style.width = (stepNumber / WIZARD_STEP_NAMES.length) * 100 + "%"
+  if (wizardBarFill) wizardBarFill.style.width = (position / order.length) * 100 + "%"
   if (wizardBack) wizardBack.hidden = stepNumber === 1
   if (wizardNext) wizardNext.hidden = stepNumber === WIZARD_STEP_NAMES.length
   // Finish only on the last step. When editing, Save is available on every step.
   if (addQuestBtn) addQuestBtn.hidden = !(stepNumber === WIZARD_STEP_NAMES.length || editingQuest !== null)
+  // "Shown at once" only makes sense for a quest that has skills attached to it
+  if (skillSlotsRow) skillSlotsRow.hidden = isSkillMode() || !editingQuest || getSkillsOf(editingQuest).length === 0
   const body = document.querySelector(".wizard-body")
   if (body) body.scrollTop = 0
 }
 
 if (questInput) {
   questInput.addEventListener("input", () => showWizardNameError(""))
+}
+if (questAttachToElement) {
+  questAttachToElement.addEventListener("change", refreshSkillUI)
 }
 if (questRecurringElement) {
   questRecurringElement.addEventListener("change", () => showRepeatError(""))
@@ -3311,6 +3467,7 @@ function getNameProblem() {
 
 // A weekly quest needs to know which day(s). With no days it falls back to the due date's weekday.
 function getRepeatProblem() {
+  if (isSkillMode()) return ""
   if (!questRecurringElement || questRecurringElement.value !== "weekly") return ""
   const anyDay = document.querySelectorAll(".repeat-day:checked").length > 0
   if (anyDay || (questDueDateElement && questDueDateElement.value)) return ""
@@ -3368,7 +3525,7 @@ showStep(currentStep)
 if (wizardBack && wizardNext && wizardCancel) {
   wizardBack.addEventListener("click", () => {
     if (currentStep > 1) {
-      currentStep = currentStep - 1
+      currentStep = stepAfter(currentStep, -1)
       showStep(currentStep)
     }
   })
@@ -3405,7 +3562,7 @@ if (wizardBack && wizardNext && wizardCancel) {
       showMustDoError("");
     }
     if (currentStep < 5) {
-      currentStep = currentStep + 1
+      currentStep = stepAfter(currentStep, 1)
       showStep(currentStep)
     }
   })
@@ -3459,6 +3616,16 @@ function updateReviewSummary() {
   add("Category", escapeQuestText(questCategoryElement.value))
   if (sectionPicker && sectionPicker.value) add("Section", escapeQuestText(sectionPicker.value))
   add("Difficulty / Priority", escapeQuestText(questDifficultyElement.value) + " / " + escapeQuestText(questPriority.value))
+  if (isSkillMode()) {
+    const parent = quests.find((q) => String(q.createdAt) === String(questAttachToElement.value))
+    add("Attached to", "🎯 " + (parent ? escapeQuestText(parent.name) : "?"))
+    const skillFlags = []
+    if (skillPinnedElement && skillPinnedElement.checked) skillFlags.push("📌 Pinned")
+    skillFlags.push(skillAdaptiveElement && skillAdaptiveElement.checked ? "🧠 Adaptive" : "Shows every day")
+    add("Skill", skillFlags.join(" · "))
+    reviewSummary.innerHTML = rows.join("")
+    return
+  }
   add("When", getTimingSummary())
   add("Due date", questDueDateElement.value ? escapeQuestText(formatDate(questDueDateElement.value)) : "None")
   add("Repeats", repeatText)
@@ -3694,7 +3861,7 @@ function buildQuestReminders(now, settings) {
   const list = [];
 
   for (const quest of quests) {
-    if (quest.adaptive || quest.isPrayer || quest.noTime || !quest.startTime) continue;
+    if (isSkill(quest) || quest.adaptive || quest.isPrayer || quest.noTime || !quest.startTime) continue;
 
     if (isQuestOngoing(quest)) continue; // ongoing: he is doing it right now, no reminders
 
@@ -3774,7 +3941,7 @@ function getAnytimeTimes(settings) {
 
 function openAnytimeQuestsOn(date, dayOffset) {
   return quests.filter((quest) => {
-    if (!quest.noTime || quest.adaptive || quest.isPrayer) return false;
+    if (isSkill(quest) || !quest.noTime || quest.adaptive || quest.isPrayer) return false;
     if (!questRunsOnDate(quest, date, dayOffset)) return false;
     if (isQuestHidden(quest, getDateString(date))) return false;
     if (dayOffset === 0) return !quest.completed && !quest.cancelledToday;
