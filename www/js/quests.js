@@ -2025,6 +2025,21 @@ function toggleSkillPin(skill) {
   renderQuests();
 }
 
+// Which dropdowns are open (kept across redraws, per tab)
+function readSkillOpen() {
+  try { return new Set(JSON.parse(sessionStorage.getItem("ascendSkillOpen") || "[]")); } catch (e) { return new Set(); }
+}
+
+function rememberOpen(detailsEl, key) {
+  const open = readSkillOpen();
+  if (open.has(key)) detailsEl.open = true;
+  detailsEl.addEventListener("toggle", () => {
+    const now = readSkillOpen();
+    if (detailsEl.open) now.add(key); else now.delete(key);
+    try { sessionStorage.setItem("ascendSkillOpen", JSON.stringify([...now])); } catch (e) {}
+  });
+}
+
 function skEl(tag, className, text) {
   const node = document.createElement(tag);
   if (className) node.className = className;
@@ -2059,24 +2074,34 @@ function skillMetaText(skill, parent) {
   return bits.join(" · ");
 }
 
-// One skill row. mode: "shown" (rating buttons), "more" / "notdue" (Use today), "hidden" (Unhide)
+// One skill row, a dropdown. Closed: tick, name, tags and today's answer. Open: dots, stats,
+// the 3 rating buttons and the tools. mode: "shown" (rating buttons), "more" / "notdue" (Use today), "hidden" (Unhide)
 function createSkillRow(skill, parent, mode) {
   const todayKey = getTodayDateKey();
-  const row = skEl("div", "sk-row");
-  const top = skEl("div", "sk-top");
   const mark = getSkillRating(skill, todayKey);
+  const row = document.createElement("details");
+  row.className = "sk-row";
+  row.addEventListener("click", (e) => e.stopPropagation());
+  rememberOpen(row, "row:" + skill.createdAt + ":" + mode);
+
+  const top = document.createElement("summary");
+  top.className = "sk-top";
   top.appendChild(skEl("span", "sk-check" + (mark === "held" || mark === "mostly" ? " ok" : mark === "not" ? " no" : ""), mark === "held" || mark === "mostly" ? "✓" : mark === "not" ? "✕" : ""));
   top.appendChild(skEl("span", "sk-name", skill.name));
   const tags = [];
   if (skill.pinned) tags.push("📌");
   if (skill.skillAdaptive) tags.push("🧠");
   if (tags.length) top.appendChild(skEl("span", "sk-tags", tags.join(" ")));
+  if (mode === "shown" && mark) {
+    top.appendChild(skEl("span", "sk-chip " + mark, mark === "held" ? "Held it" : mark === "mostly" ? "Mostly" : "Didn't hold it"));
+  }
   row.appendChild(top);
 
+  const body = skEl("div", "sk-rowbody");
   const meta = skEl("div", "sk-meta");
   meta.appendChild(skillDots(skill));
   meta.appendChild(skEl("span", "sk-text", skillMetaText(skill, parent)));
-  row.appendChild(meta);
+  body.appendChild(meta);
 
   if (mode === "shown") {
     const rate = skEl("div", "sk-rate");
@@ -2085,7 +2110,7 @@ function createSkillRow(skill, parent, mode) {
       b.setAttribute("aria-pressed", mark === value ? "true" : "false");
       rate.appendChild(b);
     });
-    row.appendChild(rate);
+    body.appendChild(rate);
   }
 
   const tools = skEl("div", "sk-tools");
@@ -2107,7 +2132,8 @@ function createSkillRow(skill, parent, mode) {
     saveQuests();
     renderQuests();
   }));
-  row.appendChild(tools);
+  body.appendChild(tools);
+  row.appendChild(body);
   return row;
 }
 
@@ -2115,6 +2141,7 @@ function createSkillGroup(title, skills, parent, mode) {
   const d = document.createElement("details");
   d.className = "sk-group";
   d.addEventListener("click", (e) => e.stopPropagation());
+  rememberOpen(d, "group:" + parent.createdAt + ":" + mode);
   d.appendChild(skEl("summary", "", `${title} (${skills.length})`));
   skills.forEach((s) => d.appendChild(createSkillRow(s, parent, mode)));
   return d;
@@ -2123,21 +2150,35 @@ function createSkillGroup(title, skills, parent, mode) {
 function createSkillsBox(parent) {
   const all = getSkillsOf(parent);
   if (!all.length) return null;
-  const box = skEl("div", "skills-box");
+  const box = document.createElement("details");
+  box.className = "skills-box";
   box.addEventListener("click", (e) => e.stopPropagation());
+  rememberOpen(box, "box:" + parent.createdAt);
   const { shown, more, notDue, hidden } = pickSkills(parent);
   const runsToday = isQuestScheduledToday(parent);
   const slots = getSkillSlots(parent);
+  const todayKey = getTodayDateKey();
+  const rated = shown.filter((q) => getSkillRating(q, todayKey)).length;
 
-  box.appendChild(skEl("div", "sk-head", `SKILLS TO FOCUS ON (${shown.length}${all.length > shown.length ? " of " + all.length : ""}, up to ${slots})`));
+  const head = document.createElement("summary");
+  head.className = "sk-head";
+  head.appendChild(skEl("span", "sk-headtitle", "🎯 Skills to focus on"));
+  head.appendChild(skEl("span", "sk-headcount", runsToday
+    ? `${rated} of ${shown.length} rated`
+    : `${shown.length} shown`));
+  box.appendChild(head);
+
+  const body = skEl("div", "sk-body");
+  body.appendChild(skEl("div", "sk-text", `Showing ${shown.length} of ${all.length} (up to ${slots} at once)`));
   if (!runsToday) {
-    box.appendChild(skEl("div", "sk-text", "Rate these on the days this quest runs."));
+    body.appendChild(skEl("div", "sk-text", "Rate these on the days this quest runs."));
   }
-  shown.forEach((s) => box.appendChild(createSkillRow(s, parent, runsToday ? "shown" : "notdue")));
-  if (!shown.length) box.appendChild(skEl("div", "sk-text", "Nothing is due today."));
-  if (more.length) box.appendChild(createSkillGroup("More skills", more, parent, "more"));
-  if (notDue.length) box.appendChild(createSkillGroup("Not due yet", notDue, parent, "notdue"));
-  if (hidden.length) box.appendChild(createSkillGroup("Hidden skills", hidden, parent, "hidden"));
+  shown.forEach((s) => body.appendChild(createSkillRow(s, parent, runsToday ? "shown" : "notdue")));
+  if (!shown.length) body.appendChild(skEl("div", "sk-text", "Nothing is due today."));
+  if (more.length) body.appendChild(createSkillGroup("More skills", more, parent, "more"));
+  if (notDue.length) body.appendChild(createSkillGroup("Not due yet", notDue, parent, "notdue"));
+  if (hidden.length) body.appendChild(createSkillGroup("Hidden skills", hidden, parent, "hidden"));
+  box.appendChild(body);
   return box;
 }
 
