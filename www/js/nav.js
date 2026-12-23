@@ -163,7 +163,15 @@
         updateBack = document.getElementById("update-back");
         updateList = document.getElementById("update-list");
 
-        version.textContent = APP_VERSION;
+        // APP_VERSION comes from player.js; if a page does not load it, do not crash
+        // (a crash here left the menu button and Log out dead on that page).
+        if (typeof APP_VERSION !== "undefined") version.textContent = APP_VERSION;
+
+        // player.js runs before this menu exists, so it could not fill in the name.
+        const sidebarName = document.getElementById("sidebar-username");
+        if (sidebarName && typeof playerData !== "undefined" && playerData && playerData.name) {
+            sidebarName.textContent = playerData.name;
+        }
 
         hamburgerNav.addEventListener("click", openSideBar);
         sideBarOverlay.addEventListener("click", closeSideBar);

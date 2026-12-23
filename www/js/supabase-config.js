@@ -77,7 +77,56 @@ function collectLocalData() {
     return bundle;
 }
 
+// ---- time helpers ----
+// The cloud returns times like "2026-12-23T12:00:00.123+00:00" while this device
+// writes "...123Z". They are the same moment, so compare them as numbers.
+function toMs(value) {
+    const t = Date.parse(value);
+    return isNaN(t) ? null : t;
+}
+function sameTime(a, b) {
+    const x = toMs(a);
+    const y = toMs(b);
+    return x !== null && y !== null && x === y;
+}
+
+function hasFeatureValue(bundle, label) {
+    return !!bundle && bundle[label] !== undefined && bundle[label] !== null;
+}
+
+// True if this device holds something the cloud copy does not have yet
+// (a feature the cloud lacks, or one this device changed more recently).
+function localNewerThan(remoteBundle) {
+    const local = collectLocalData();
+    for (const label of Object.keys(SYNC_FEATURES)) {
+        if (!hasFeatureValue(local, label)) continue;
+        if (!hasFeatureValue(remoteBundle, label)) return true;
+        if ((local[label + '_modifiedAt'] || 0) > (remoteBundle[label + '_modifiedAt'] || 0)) return true;
+    }
+    return false;
+}
+
+// Build what should be stored in the cloud: for every feature, the newer of the
+// two copies. Without this, a device that was behind would upload its old copy of
+// everything and wipe out newer changes made on another device.
+function mergeBundles(local, remote) {
+    const merged = Object.assign({}, remote || {});
+    merged.username = local.username || (remote && remote.username) || null;
+    for (const label of Object.keys(SYNC_FEATURES)) {
+        const localHas = hasFeatureValue(local, label);
+        const remoteHas = hasFeatureValue(remote, label);
+        const lm = local[label + '_modifiedAt'] || 0;
+        const rm = remoteHas ? (remote[label + '_modifiedAt'] || 0) : 0;
+        if (localHas && (!remoteHas || lm > rm)) {
+            merged[label] = local[label];
+            merged[label + '_modifiedAt'] = lm;
+        }
+    }
+    return merged;
+}
+
 function applyRemoteData(bundle) {
+    if (!bundle || typeof bundle !== 'object') { return []; }
     if (bundle.username) {
         localStorage.setItem('username', bundle.username);
     }
@@ -103,7 +152,9 @@ function applyRemoteData(bundle) {
         }
     }
 
-    if (typeof loadQuests === 'function' && typeof renderQuests === 'function') {
+    // Only re-draw the quests when they actually changed (the Quests page also
+    // listens for dataPulled, so this is just a safety net for other pages).
+    if (changedLabels.includes('quests') && typeof loadQuests === 'function' && typeof renderQuests === 'function') {
         loadQuests();
         renderQuests();
     }
@@ -134,19 +185,30 @@ function setSyncStatus(state) {
 document.addEventListener("navLoaded", () => { setSyncStatus(currentSyncState) })
 
 async function pullFromSupabase(userId, event) {
-    setSyncStatus("syncing");                          // NEW (1)
-    const { data: row, error } = await supabaseClient
-        .from('user_data')
-        .select('data, updated_at')
-        .eq('user_id', userId)
-        .maybeSingle();
+    setSyncStatus("syncing");
+    let row = null;
+    let error = null;
+    try {
+        const res = await supabaseClient
+            .from('user_data')
+            .select('data, updated_at')
+            .eq('user_id', userId)
+            .maybeSingle();
+        row = res.data;
+        error = res.error;
+    } catch (err) {
+        error = err || { message: 'Pull failed' };
+    }
 
     if (error) {
         console.error('Pull error:', error.message);
-        setSyncStatus("error");                        // NEW (2)
+        setSyncStatus("error");
+        // Pushing is still safe: every push reads the cloud copy first and keeps
+        // whichever version of each feature is newer.
         window.hasPulledSuccessfully = true;
         window.syncReady = true;
         window.dispatchEvent(new Event('syncReady'));
+        scheduleSyncRetry();
         return;
     }
 
@@ -158,13 +220,15 @@ async function pullFromSupabase(userId, event) {
         console.log('No synced row yet — pushing local data as the first sync');
     }
 
-    // Mark the pull as resolved before the first-sync push below, so that
+    // Mark the pull as resolved before the push below, so that
     // push isn't blocked by the very gate it needs to pass.
     window.hasPulledSuccessfully = true;
-    setSyncStatus("synced");                           // NEW (3)
+    setSyncStatus("synced");
     startRealtime(userId);
 
-    if (!row) {
+    // First sync, or this device has changes the cloud never received
+    // (saved offline, or the app was closed before the push went out).
+    if (!row || localNewerThan(row.data) || syncDirty) {
         await pushToSupabase(userId);
     }
 
@@ -176,30 +240,135 @@ async function pullFromSupabase(userId, event) {
     }
 }
 
+// ---- pushing ----
+let syncDirty = false;        // something was saved here that the cloud may not have yet
+let pushInFlight = false;
+let pushQueued = false;
+let syncRetryTimer = null;
+let syncRetryDelay = 5000;
+
+function scheduleSyncRetry() {
+    clearTimeout(syncRetryTimer);
+    syncRetryTimer = setTimeout(() => {
+        const userId = localStorage.getItem('currentUserId');
+        if (userId) { pushToSupabase(userId); }
+    }, syncRetryDelay);
+    syncRetryDelay = Math.min(syncRetryDelay * 2, 60000);
+}
+
+async function readCloudRow(userId) {
+    return supabaseClient
+        .from('user_data')
+        .select('data, updated_at')
+        .eq('user_id', userId)
+        .maybeSingle();
+}
+
+async function writeCloudRow(userId, merged, now) {
+    return supabaseClient
+        .from('user_data')
+        .upsert({ user_id: userId, data: merged, updated_at: now }, { onConflict: 'user_id' });
+}
+
+// Read the cloud copy, take anything newer from it, then upload the merged result.
+// Returns true when the cloud is up to date afterwards.
+async function mergeAndPush(userId) {
+    for (let attempt = 0; attempt < 3; attempt++) {
+        const { data: row, error } = await readCloudRow(userId);
+        if (error) {
+            console.error('Push error (reading cloud):', error.message);
+            return false;
+        }
+        const remote = row && row.data && typeof row.data === 'object' ? row.data : null;
+        if (remote) { applyRemoteData(remote); }   // newer cloud copies land here first
+
+        if (row && !localNewerThan(remote)) {
+            lastSeenUpdatedAt = row.updated_at;    // nothing of ours is newer: nothing to upload
+            return true;
+        }
+
+        const merged = mergeBundles(collectLocalData(), remote);
+        const now = new Date().toISOString();
+
+        if (!row) {
+            const { error: upErr } = await writeCloudRow(userId, merged, now);
+            if (upErr) { console.error('Push error:', upErr.message); return false; }
+            lastSeenUpdatedAt = now;
+            console.log('Pushed local data to Supabase');
+            return true;
+        }
+
+        // Only write if nobody else wrote since we read (so two devices can't clobber each other)
+        const { data: updated, error: updErr } = await supabaseClient
+            .from('user_data')
+            .update({ data: merged, updated_at: now })
+            .eq('user_id', userId)
+            .eq('updated_at', row.updated_at)
+            .select('user_id');
+
+        if (!updErr && updated && updated.length > 0) {
+            lastSeenUpdatedAt = now;
+            console.log('Pushed local data to Supabase');
+            return true;
+        }
+
+        if (!updErr) {
+            // Zero rows changed. Either another device wrote just now, or the time
+            // comparison did not match. Look again to find out which.
+            const { data: again } = await supabaseClient
+                .from('user_data')
+                .select('updated_at')
+                .eq('user_id', userId)
+                .maybeSingle();
+            if (again && !sameTime(again.updated_at, row.updated_at)) {
+                continue;   // someone else wrote: read, merge and try again
+            }
+        } else {
+            console.warn('Conditional update failed, falling back:', updErr.message);
+        }
+
+        // Nobody else wrote, so a plain write of the merged data is safe.
+        const { error: upErr } = await writeCloudRow(userId, merged, now);
+        if (upErr) { console.error('Push error:', upErr.message); return false; }
+        lastSeenUpdatedAt = now;
+        console.log('Pushed local data to Supabase');
+        return true;
+    }
+    return false;
+}
+
 async function pushToSupabase(userId) {
     if (!window.hasPulledSuccessfully) {
+        syncDirty = true;
         console.log('Skipping push — this device has not confirmed cloud data yet');
         return;
     }
-
-    const bundle = collectLocalData();
+    if (pushInFlight) {
+        pushQueued = true;
+        return;
+    }
+    pushInFlight = true;
+    syncDirty = false;      // anything saved from now on sets it again
     setSyncStatus("syncing");
-    const now = new Date().toISOString();
-    const { error } = await supabaseClient
-        .from('user_data')
-        .upsert({
-            user_id: userId,
-            data: bundle,
-            updated_at: now
-        }, { onConflict: 'user_id' });
-
-    if (error) {
-        console.error('Push error:', error.message);
-        setSyncStatus("error");
+    let ok = false;
+    try {
+        ok = await mergeAndPush(userId);
+    } catch (err) {
+        console.error('Push error:', err && err.message);
+        ok = false;
+    }
+    pushInFlight = false;
+    if (ok) {
+        syncRetryDelay = 5000;
+        setSyncStatus(syncDirty || pushQueued ? "waiting" : "synced");
     } else {
-        console.log('Pushed local data to Supabase');
-        lastSeenUpdatedAt = now;
-        setSyncStatus("synced");
+        syncDirty = true;
+        setSyncStatus("error");
+        scheduleSyncRetry();   // offline or a server hiccup: try again, do not just give up
+    }
+    if (pushQueued) {
+        pushQueued = false;
+        pushToSupabase(userId);
     }
 }
 
@@ -229,42 +398,54 @@ async function refreshFromCloud(quiet) {
     const userId = localStorage.getItem('currentUserId');
     if (!userId || !window.hasPulledSuccessfully || refreshing) { return; }
     refreshing = true;
-    if (!quiet) { setSyncStatus("syncing"); }
-    const { data: check, error: checkError } = await supabaseClient
-        .from('user_data')
-        .select('updated_at')
-        .eq('user_id', userId)
-        .maybeSingle();
-    if (check && !checkError && check.updated_at === lastSeenUpdatedAt) {
-        refreshing = false;
-        if (!quiet) {
-            setSyncStatus("synced");
+    try {
+        if (!quiet) { setSyncStatus("syncing"); }
+        const { data: check, error: checkError } = await supabaseClient
+            .from('user_data')
+            .select('updated_at')
+            .eq('user_id', userId)
+            .maybeSingle();
+        if (check && !checkError && sameTime(check.updated_at, lastSeenUpdatedAt)) {
+            if (!quiet) { setSyncStatus(syncDirty ? "waiting" : "synced"); }
+            if (syncDirty) { flushSyncPush(); }
+            return;
         }
-        return;
-    }
-    const { data: row, error } = await supabaseClient
-        .from('user_data')
-        .select('data')
-        .eq('user_id', userId)
-        .maybeSingle();
-    refreshing = false;
-    if (error) {
-        console.error('Refresh error:', error.message);
+        const { data: row, error } = await readCloudRow(userId);
+        if (error) {
+            console.error('Refresh error:', error.message);
+            if (!quiet) { setSyncStatus("error"); }
+            return;
+        }
+        if (row) {
+            applyRemoteData(row.data);
+            lastSeenUpdatedAt = row.updated_at;
+            // this device may hold changes the cloud copy does not have
+            if (localNewerThan(row.data)) { flushSyncPush(); }
+        }
+        if (!quiet) { setSyncStatus("synced"); }
+    } catch (err) {
+        console.error('Refresh error:', err && err.message);
         if (!quiet) { setSyncStatus("error"); }
-        return;
+    } finally {
+        refreshing = false;
     }
-    if (row) { applyRemoteData(row.data); }
-    if (check) {
-        lastSeenUpdatedAt = check.updated_at
-    }
-    if (!quiet) { setSyncStatus("synced"); }
 }
 
-// Coming back to the app/tab, or getting internet back, refreshes from the cloud
+// Coming back to the app/tab, or getting internet back, refreshes from the cloud.
+// Leaving the app/tab sends any unsent changes right away (the 0.8 second wait
+// below would otherwise be cut short when the app is switched away or closed).
 document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'visible') { refreshFromCloud(false); }
+    if (document.visibilityState === 'visible') {
+        refreshFromCloud(false);
+    } else if (syncDirty) {
+        flushSyncPush();
+    }
 });
-window.addEventListener('online', () => { refreshFromCloud(false); });
+window.addEventListener('pagehide', () => { if (syncDirty) { flushSyncPush(); } });
+window.addEventListener('online', () => {
+    if (syncDirty) { flushSyncPush(); }
+    refreshFromCloud(false);
+});
 
 // Realtime: when the cloud row changes, refetch it. We refetch instead of reading
 // the event payload because the row is large and realtime payloads can be truncated.
@@ -284,15 +465,18 @@ function startRealtime(userId) {
 }
 
 let syncTimer = null;
-function syncPush() {
-    setSyncStatus("waiting");
+function flushSyncPush() {
     clearTimeout(syncTimer);
     const userId = localStorage.getItem('currentUserId');
-    syncTimer = setTimeout(() => {
-        if (userId) {
-            pushToSupabase(userId);
-        }
-    }, 800);
+    if (userId) {
+        pushToSupabase(userId);
+    }
+}
+function syncPush() {
+    syncDirty = true;
+    setSyncStatus("waiting");
+    clearTimeout(syncTimer);
+    syncTimer = setTimeout(flushSyncPush, 800);
 }
 
 // Run this on page load: checks if someone's signed in, and if so, syncs
@@ -333,19 +517,42 @@ if (window.Capacitor && window.Capacitor.isNativePlatform()) {
         }
     });
 }
+// Pages that update themselves when cloud data arrives add their feature name here
+// (library.js adds "library"), so the page is not reloaded under the person.
+window.ascendLiveLabels = window.ascendLiveLabels || new Set();
+
+function userIsTyping() {
+    const a = document.activeElement;
+    return !!a && (a.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName));
+}
+
+let reloadTimer = null;
+function scheduleDataReload() {
+    if (reloadTimer) return;
+    // Never reload more than once every 10 seconds. A reload that is too soon is
+    // delayed, not dropped, so the newest data always ends up on screen.
+    const last = Number(sessionStorage.getItem("lastDataReload") || 0);
+    let wait = Math.max(0, 10000 - (Date.now() - last));
+    let typingWait = 0;
+    const attempt = () => {
+        // Do not reload while something is being typed (up to 30 seconds)
+        if (userIsTyping() && typingWait < 30000) {
+            typingWait += 2000;
+            reloadTimer = setTimeout(attempt, 2000);
+            return;
+        }
+        sessionStorage.setItem("lastDataReload", String(Date.now()));
+        location.reload();
+    };
+    reloadTimer = setTimeout(attempt, wait);
+}
+
 document.addEventListener("dataPulled", (e) => {
-    // Quests and Codex already refresh themselves
-    const handled = [];
+    // Quests, Codex and anything registered as live refresh themselves
+    const handled = Array.from(window.ascendLiveLabels);
     if (document.getElementById("questList")) handled.push("quests");
     if (document.getElementById("deck-list")) handled.push("codexDecks");
     const needsReload = e.detail.changed.some((label) => !handled.includes(label));
     if (!needsReload) return;
-
-
-    // Safety: never reload more than once every 10 seconds
-    const last = Number(sessionStorage.getItem("lastDataReload") || 0);
-    if (Date.now() - last < 10000) return;
-    sessionStorage.setItem("lastDataReload", Date.now());
-
-    location.reload();
+    scheduleDataReload();
 });

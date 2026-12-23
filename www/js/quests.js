@@ -656,12 +656,21 @@ function saveSections() {
   }
 }
 
-function saveCategories() {
+// changed = true only when the person really added/changed a category. Merely
+// loading the page must not stamp a new "modified" time, or an out-of-date
+// device would overwrite newer categories from another device.
+function saveCategories(changed) {
   categories.sort((a, b) => a.localeCompare(b));
   localStorage.setItem(
     questUser + "_questCategories",
     JSON.stringify(categories),
   );
+  if (changed) {
+    localStorage.setItem(questUser + "_questCategories_modifiedAt", Date.now());
+    if (typeof syncPush === "function") {
+      syncPush();
+    }
+  }
 }
 
 // =====================
@@ -1260,7 +1269,7 @@ if (addCategoryBtn) {
       return;
     }
     categories.push(name);
-    saveCategories();
+    saveCategories(true);
     renderCategories();
     questCategoryElement.value = name;
   };

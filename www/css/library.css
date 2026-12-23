@@ -714,32 +714,37 @@
   font-weight: 500;
 }
 
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="10"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="10px"]::before {
   content: "10" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="12"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="12px"]::before {
   content: "12" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="14"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="14px"]::before {
   content: "14" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="16"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="16px"]::before {
   content: "16" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="18"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="18px"]::before {
   content: "18" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="24"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="24px"]::before {
   content: "24" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="36"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="36px"]::before {
   content: "36" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="48"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="48px"]::before {
   content: "48" !important;
 }
-.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="72"]::before {
+.ql-snow .ql-picker.ql-size .ql-picker-item[data-value="72px"]::before {
   content: "72" !important;
+}
+
+/* "Normal" = no custom size (the item with no value) */
+.ql-snow .ql-picker.ql-size .ql-picker-item:not([data-value])::before {
+  content: "Normal" !important;
 }
 
 /* =====================================================

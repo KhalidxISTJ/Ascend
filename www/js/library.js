@@ -31,9 +31,9 @@
   let historyIndex = -1;
   let isRestoringHistory = false;
 
-  let savedIndex = null;
-  let savedLength = 0;
-  let isApplyingSize = false;
+  // Font sizes the toolbar offers. They MUST carry a unit ("24px"): the style
+  // attributor writes the value straight into CSS, and "24" is not valid CSS.
+  const FONT_SIZES = ["10px", "12px", "14px", "16px", "18px", "24px", "36px", "48px", "72px"];
 
 
 
@@ -107,7 +107,7 @@
     }
 
     const Size = Quill.import("attributors/style/size");
-    Size.whitelist = ["10", "12", "14", "16", "18", "24", "36", "48", "72"];
+    Size.whitelist = FONT_SIZES;
     Quill.register(Size, true);
 
     window.quill = new Quill(container, {
@@ -119,7 +119,7 @@
         toolbar: {
           container: [
             [{ header: [1, 2, 3, false] }],
-            [{ size: ["10", "12", "14", "16", "18", "24", "36", "48", "72"] }],
+            [{ size: [false].concat(FONT_SIZES) }],
             ["bold", "italic", "underline", "strike"],
             [{ color: [] }, { background: [] }],
             [{ list: "ordered" }, { list: "bullet" }, { list: "check" }],
@@ -133,10 +133,6 @@
     });
 
     setupInlineChecklist();
-
-    setTimeout(() => {
-      setupFontSizeFix();
-    }, 300);
 
     console.log("Quill initialized");
 
@@ -191,94 +187,6 @@
       console.log(
         `✅ Toggled checklist item to ${newState ? "checked" : "unchecked"}`,
       );
-    });
-  }
-
-  /* =======================================================
-     FONT SIZE FIX
-  ======================================================= */
-
-  function saveQuillSelection() {
-    if (isApplyingSize) return;
-
-    const range = window.quill.getSelection();
-    if (range && range.length > 0) {
-      savedIndex = range.index;
-      savedLength = range.length;
-      return true;
-    }
-    return false;
-  }
-
-  function setupFontSizeFix() {
-    const toolbar = document.querySelector(".ql-toolbar");
-    if (!toolbar) return;
-
-    const sizePicker = toolbar.querySelector(".ql-size");
-    if (!sizePicker) return;
-
-    window.quill.on("selection-change", function (range, oldRange, source) {
-      if (range && range.length > 0) {
-        saveQuillSelection();
-      }
-    });
-
-    const pickerLabel = sizePicker.querySelector(".ql-picker-label");
-    if (pickerLabel) {
-      pickerLabel.addEventListener("mousedown", function (e) {
-        saveQuillSelection();
-      });
-    }
-
-    const options = sizePicker.querySelectorAll(
-      ".ql-picker-options .ql-picker-item",
-    );
-    options.forEach((item) => {
-      item.addEventListener("mouseenter", function () {
-        saveQuillSelection();
-      });
-
-      item.addEventListener("click", function (e) {
-        e.preventDefault();
-        e.stopPropagation();
-
-        const value = this.getAttribute("data-value");
-        if (!value) return;
-
-        if (savedIndex !== null && savedLength > 0) {
-          try {
-            isApplyingSize = true;
-            window.quill.setSelection(savedIndex, savedLength);
-            window.quill.format("size", value);
-
-            const selection = window.getSelection();
-            if (selection.rangeCount > 0) {
-              const range = selection.getRangeAt(0);
-              if (!range.collapsed) {
-                const text = range.toString();
-                if (text && text.length > 0) {
-                  const span = document.createElement("span");
-                  span.style.fontSize = value + "px";
-                  span.textContent = text;
-                  range.deleteContents();
-                  range.insertNode(span);
-                }
-              }
-            }
-
-            window.quill.update();
-            saveCurrentPage();
-
-            savedIndex = null;
-            savedLength = 0;
-          } catch (err) {
-            console.error("Error applying size:", err);
-          } finally {
-            isApplyingSize = false;
-          }
-        }
-        window.quill.focus();
-      });
     });
   }
 
@@ -802,13 +710,18 @@
      OPEN PAGE — FOLDER HANDLING
   ======================================================= */
 
-  function openPage(pageId) {
-    flushPendingSave();
+  // silent = true when the page is being re-shown because the cloud sent newer
+  // data: nothing may be saved then, or two devices would keep overwriting each
+  // other forever.
+  function openPage(pageId, silent) {
+    if (!silent) flushPendingSave();
     const page = library.pages.find((item) => item.id === pageId);
     if (!page) return;
 
     library.selectedPageId = page.id;
-    saveLibrary();
+    // Just opening a page is not an edit. Remember it on this device only, so
+    // looking at an old copy can never overwrite newer data from another device.
+    if (!silent) saveLibraryLocalOnly();
 
     if (emptyState) emptyState.classList.add("hidden");
     if (pageView) pageView.classList.remove("hidden");
@@ -854,7 +767,7 @@
       } else {
         const delta = JSON.parse(page.content);
         if (delta && typeof delta === "object" && "ops" in delta) {
-          window.quill.setContents(delta);
+          window.quill.setContents(fixLegacySizes(delta));
         } else {
           window.quill.setContents([]);
         }
@@ -1785,6 +1698,33 @@
     }
   }
 
+  // Older versions saved sizes as "24" (no unit) or as blank. Turn the ones we can
+  // understand into "24px" and drop the rest, so every size is a real, valid size.
+  function fixLegacySizes(delta) {
+    if (!delta || !Array.isArray(delta.ops)) return delta;
+    delta.ops.forEach((op) => {
+      if (!op || !op.attributes || !("size" in op.attributes)) return;
+      let v = op.attributes.size;
+      if (typeof v === "string" && /^\d+$/.test(v)) v = v + "px";
+      if (FONT_SIZES.indexOf(v) === -1) {
+        delete op.attributes.size;
+        if (Object.keys(op.attributes).length === 0) delete op.attributes;
+      } else {
+        op.attributes.size = v;
+      }
+    });
+    return delta;
+  }
+
+  // Write the library to this device only (no new "modified" time, no sync).
+  function saveLibraryLocalOnly() {
+    try {
+      localStorage.setItem(getStorageKey(), JSON.stringify(library));
+    } catch (error) {
+      console.error("Ascend Library: Failed to save library locally.", error);
+    }
+  }
+
   function saveLibrary() {
     try {
       const key = getStorageKey();
@@ -1851,6 +1791,73 @@
   }
 
   /* =======================================================
+     LIVE UPDATES FROM OTHER DEVICES
+  ======================================================= */
+
+  // Tell the sync code this page updates itself, so it does NOT reload the whole
+  // page (which used to throw away what you were typing, or save old text over
+  // the new text that had just arrived).
+  (window.ascendLiveLabels = window.ascendLiveLabels || new Set()).add("library");
+
+  function applyPulledLibrary() {
+    if (!libraryReady || !window.quill) return;
+
+    // Text typed in the last second that is not saved yet: keep it.
+    const open = getSelectedPage();
+    const onTextPage = !!open && !open.isFolder && !!open.parentId;
+    let pending = null;
+    if (onTextPage && saveDebounceTimer) {
+      pending = {
+        id: open.id,
+        title: pageTitle.value.trim() || "Untitled",
+        content: JSON.stringify(window.quill.getContents()),
+      };
+      clearTimeout(saveDebounceTimer);
+      saveDebounceTimer = null;
+    }
+
+    const keepId = library.selectedPageId;
+    loadLibrary();
+    if (library.pages.some((p) => p.id === keepId)) library.selectedPageId = keepId;
+
+    if (pending) {
+      const p = library.pages.find((x) => x.id === pending.id);
+      if (p) {
+        p.title = pending.title;
+        p.content = pending.content;
+        p.updatedAt = new Date().toISOString();
+        saveLibrary(); // newer than the cloud copy, so the merged result wins everywhere
+      }
+    }
+
+    renderPageList();
+    updateTrashButton();
+
+    const page = getSelectedPage();
+    if (!page) {
+      if (library.pages.length > 0) openPage(library.pages[0].id, true);
+      else showEmptyState();
+      return;
+    }
+    if (page.isFolder || !page.parentId) {
+      openPage(page.id, true);
+      return;
+    }
+    // A text page: only touch the editor if its text really changed.
+    const sameText = page.content === JSON.stringify(window.quill.getContents());
+    if (!sameText && !pending) {
+      openPage(page.id, true);
+    } else if (document.activeElement !== pageTitle) {
+      pageTitle.value = page.title || "Untitled";
+    }
+  }
+
+  document.addEventListener("dataPulled", (e) => {
+    const changed = (e.detail && e.detail.changed) || [];
+    if (changed.includes("library")) applyPulledLibrary();
+  });
+
+  /* =======================================================
      START
   ======================================================= */
   window.addEventListener("beforeunload", flushPendingSave);
@@ -1865,4 +1872,4 @@
     setupTrash();
     whenSyncReady(init);
   });
-})();
+})();
