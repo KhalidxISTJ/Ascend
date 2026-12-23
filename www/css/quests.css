@@ -510,23 +510,20 @@ h3 {
   align-items: center;
 }
 
-/* */
-.wizardBox {
-  background-image:
-    /*linear-gradient(to bottom, rgba(245, 243, 243, 0.8), rgba(245, 243, 243, 0.8) 1px, transparent, transparent 1px),*/
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='150' height='150'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.8' numOctaves='2' stitchTiles='stitch'/%3E%3CfeComponentTransfer%3E%3CfeFuncA type='linear' slope='0.25'/%3E%3C/feComponentTransfer%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"),
-    repeating-linear-gradient(to right, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 40px),
-    repeating-linear-gradient(to bottom, rgba(255, 255, 255, 0.04), rgba(255, 255, 255, 0.04) 1px, transparent 1px, transparent 40px),
-    linear-gradient(var(--bg-top), var(--bg-bottom));
-  color: white;
-  padding: 10px;
-  border-style: solid;
-  border-radius: 3px;
-  width: 90%;
-  max-width: 700px;
-  min-height: 400px;
-  max-height: 90vh;
-  overflow-y: auto;
+/* =====================================================
+   QUEST MAKER (the "Create a quest" pop-up)
+===================================================== */
+
+.quest-creator {
+  position: fixed;
+  inset: 0;
+  background-color: rgba(5, 8, 20, 0.72);
+  /* above the version badge (10000) so nothing floats over the pop-up */
+  z-index: 10020;
+}
+
+.quest-creator[hidden] {
+  display: none;
 }
 
 .quest-creator:not([hidden]) {
@@ -535,33 +532,246 @@ h3 {
   justify-content: center;
 }
 
-.quest-creator {
-  position: fixed;
-  inset: 0;
-  background-color: rgba(0, 0, 0, 0.3);
-  z-index: 1100;
+.wizardBox {
+  display: flex;
+  flex-direction: column;
+  width: min(94vw, 560px);
+  max-height: 92vh;
+  max-height: 92dvh;
+  background: linear-gradient(180deg, #1a2340, #0f1426);
+  color: #e8ecf8;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 18px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.55);
+  overflow: hidden;
+  font-size: 1rem;
+}
+
+.wizard-head {
+  padding: 18px 20px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.wizard-head h3 {
+  margin: 0 0 8px;
+  font-family: "Space Grotesk", sans-serif;
+  font-size: 1.3rem;
+  color: #fff;
+}
+
+.wizard-progress {
+  display: flex;
+  justify-content: space-between;
+  font-size: 0.8rem;
+  color: #9aa6c8;
+}
+
+.wizard-progress #wizardStepName {
+  color: #c7cfe8;
+  font-weight: 600;
+}
+
+.wizard-bar {
+  height: 4px;
+  margin-top: 8px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.1);
+  overflow: hidden;
+}
+
+#wizardBarFill {
+  height: 100%;
+  width: 20%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #6366f1, #8b5cf6);
+  transition: width 0.25s ease;
+}
+
+.wizard-banner {
+  margin: 12px 20px 0;
+  padding: 8px 12px;
+  border-left: 3px solid #3fb68b;
+  background: rgba(63, 182, 139, 0.1);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}
+
+.wizard-body {
+  flex: 1 1 auto;
+  overflow-y: auto;
+  padding: 16px 20px;
+  -webkit-overflow-scrolling: touch;
 }
 
 .wizard-step:not([hidden]) {
   display: flex;
   flex-direction: column;
+  gap: 10px;
+  margin: 0;
+}
+
+.wizard-step label {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #c7cfe8;
+}
+
+.wizard-step .opt {
+  font-weight: 400;
+  color: #7f8bb0;
+}
+
+.wizard-step small {
+  color: #8f9bbd;
+  font-size: 0.8rem;
+  line-height: 1.4;
+  font-weight: 400;
+}
+
+/* inputs: dark, one consistent look */
+.wizard-body input[type="text"],
+.wizard-body input[type="time"],
+.wizard-body input[type="date"],
+.wizard-body input[type="number"],
+.wizard-body select,
+.wizard-body textarea {
+  width: 100%;
+  min-height: 42px;
+  padding: 10px 12px;
+  background: #0b1022;
+  color: #f1f4ff;
+  border: 1px solid #2b3556;
+  border-radius: 10px;
+  font-size: 1rem;
+  color-scheme: dark;
+}
+
+.wizard-body textarea {
+  resize: vertical;
+  min-height: 76px;
+}
+
+.wizard-body input::placeholder,
+.wizard-body textarea::placeholder {
+  color: #5f6b8e;
+}
+
+.wizard-body input:focus,
+.wizard-body select:focus,
+.wizard-body textarea:focus {
+  outline: none;
+  border-color: #6366f1;
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.28);
+}
+
+.wizard-body input:disabled {
+  opacity: 0.45;
+}
+
+.inline-row {
+  display: flex;
   gap: 8px;
-  margin-bottom: 50px;
+  align-items: stretch;
+}
+
+.inline-row select {
+  flex: 1 1 auto;
+}
+
+.time-pair {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.time-pair > div {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+/* checkbox rows: box on the left, text on the right */
+.wizard-step label.check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 10px 12px;
+  background: rgba(255, 255, 255, 0.04);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 10px;
+  font-weight: 500;
+  color: #e8ecf8;
+  cursor: pointer;
+}
+
+.check-row input[type="checkbox"] {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin: 2px 0 0;
+  padding: 0;
+  border: 0;
+  accent-color: #6366f1;
+}
+
+.check-row span {
+  line-height: 1.35;
+}
+
+/* repeat days as tap-friendly chips */
+.day-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.wizard-step label.day-chip {
+  position: relative;
+  cursor: pointer;
+}
+
+.day-chip input {
+  position: absolute;
+  opacity: 0;
+  width: 100%;
+  height: 100%;
+  inset: 0;
+  margin: 0;
+  cursor: pointer;
+}
+
+.day-chip span {
+  display: inline-block;
+  min-width: 46px;
+  padding: 8px 10px;
+  text-align: center;
+  background: #0b1022;
+  border: 1px solid #2b3556;
+  border-radius: 999px;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #c7cfe8;
+}
+
+.day-chip input:checked + span {
+  background: #6366f1;
+  border-color: #6366f1;
+  color: #fff;
+}
+
+.day-chip input:focus-visible + span {
+  box-shadow: 0 0 0 3px rgba(99, 102, 241, 0.35);
 }
 
 /* Must do (first small action) */
 #mustDoContainer:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 10px 12px;
   border-left: 3px solid #f59e0b;
   background: rgba(245, 158, 11, 0.08);
-  border-radius: 6px;
-}
-
-#mustDoContainer small {
-  color: #9ca3af;
+  border-radius: 8px;
 }
 
 .wizard-error:not([hidden]) {
@@ -573,22 +783,27 @@ h3 {
 #chainContainer:not([hidden]) {
   display: flex;
   flex-direction: column;
-  gap: 6px;
-  padding: 8px 10px;
+  gap: 8px;
+  padding: 10px 12px;
   border-left: 3px solid #3b82f6;
   background: rgba(59, 130, 246, 0.08);
-  border-radius: 6px;
+  border-radius: 8px;
 }
 
 .chain-row {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 8px;
   flex-wrap: wrap;
 }
 
-.chain-row input[type="number"] {
-  width: 5em;
+.wizard-body .chain-row input[type="number"] {
+  width: 5.5em;
+}
+
+.wizard-body .chain-row select {
+  width: auto;
+  flex: 1 1 140px;
 }
 
 .chain-preview {
@@ -598,4 +813,97 @@ h3 {
 
 .chain-warning {
   color: #f59e0b;
+}
+
+/* review step */
+.review-list {
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  overflow: hidden;
+}
+
+.review-row {
+  display: flex;
+  gap: 12px;
+  justify-content: space-between;
+  padding: 10px 12px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.review-row:last-child {
+  border-bottom: 0;
+}
+
+.review-label {
+  flex: none;
+  color: #8f9bbd;
+  font-size: 0.85rem;
+}
+
+.review-value {
+  text-align: right;
+  overflow-wrap: anywhere;
+  color: #f1f4ff;
+}
+
+/* buttons */
+.wizard-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 20px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: rgba(0, 0, 0, 0.18);
+}
+
+.wiz-spacer {
+  flex: 1;
+}
+
+.wiz-btn {
+  padding: 10px 16px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.07);
+  color: #e8ecf8;
+  font-size: 0.95rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.wiz-btn:hover {
+  background: rgba(255, 255, 255, 0.13);
+}
+
+.wiz-btn[hidden] {
+  display: none;
+}
+
+.wiz-primary {
+  background: #6366f1;
+  border-color: #6366f1;
+  color: #fff;
+}
+
+.wiz-primary:hover {
+  background: #7578f5;
+}
+
+.wiz-ghost {
+  background: transparent;
+  border-color: transparent;
+  color: #9aa6c8;
+}
+
+.wiz-small {
+  padding: 8px 14px;
+}
+
+/* the "Open page" link on a quest card */
+.quest-page-link {
+  color: #8ab4ff;
+  font-weight: 600;
+  text-decoration: underline;
 }

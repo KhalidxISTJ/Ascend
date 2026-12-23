@@ -37,128 +37,160 @@
       <!-- CREATE QUEST -->
 
       <section class="quest-creator" hidden>
-        <div class="wizardBox">
-          <h3>Create a quest</h3>
-          <div class="wizard-step" data-step="1">
-            <label for="questInput">Quest name: </label>
-            <input type="text" id="questInput">
-            <label for="questNotes">Note(s):</label>
-            <textarea id="questNotes"></textarea>
+        <div class="wizardBox" role="dialog" aria-modal="true" aria-labelledby="wizardTitle">
+          <div class="wizard-head">
+            <h3 id="wizardTitle">Create a quest</h3>
+            <div class="wizard-progress">
+              <span id="wizardStepLabel">Step 1 of 5</span>
+              <span id="wizardStepName">Basics</span>
+            </div>
+            <div class="wizard-bar" aria-hidden="true"><div id="wizardBarFill"></div></div>
           </div>
-          <div class="wizard-step" data-step="2">
-            <label for="questCategory">Category:</label>
-            <select id="questCategory"></select>
-            <button id="addCategoryBtn" type="button">+</button>
-            <label for="questDifficulty">Difficulty:</label>
-            <select id="questDifficulty">
-              <option value="Easy">Easy</option>
-              <option value="Medium">Medium</option>
-              <option value="Hard">Hard</option>
-              <option value="Extreme">Very Hard</option>
-            </select>
-            <label for="questPriority">Priority:</label>
-            <select id="questPriority">
-              <option value="Critical">Critical</option>
-              <option value="High">High</option>
-              <option value="Medium" selected>Medium</option>
-              <option value="Low">Low</option>
-            </select>
-          </div>
-          <div class="wizard-step" data-step="3">
-            <label for="questTimingMode">Timing:</label>
-            <select id="questTimingMode">
-              <option value="fixed">Fixed time</option>
-              <option value="chained">Relative to another quest</option>
-            </select>
-            <div id="chainContainer" hidden>
-              <label for="chainAnchor">Follows this quest:</label>
-              <select id="chainAnchor"></select>
-              <label for="chainGap">This quest comes:</label>
-              <div class="chain-row">
-                <input type="number" id="chainGap" min="0" max="1439" step="1" value="10">
-                <span>minutes</span>
-                <select id="chainMode">
-                  <option value="after">after it ends</option>
-                  <option value="before">before it starts</option>
-                </select>
+
+          <div class="wizard-body">
+            <div class="wizard-step" data-step="1">
+              <label for="questInput">Quest name</label>
+              <input type="text" id="questInput" maxlength="120" placeholder="e.g. Weekly grade check" autocomplete="off">
+              <label for="questNotes">Notes <span class="opt">(optional)</span></label>
+              <textarea id="questNotes" rows="3" placeholder="Anything you want to remember when you open this quest"></textarea>
+              <label for="questPageLink">Library page <span class="opt">(optional)</span></label>
+              <select id="questPageLink"></select>
+              <small>The quest gets an "Open page" link to this page or folder in your Library.</small>
+              <div id="wizardNameError" class="wizard-error" hidden></div>
+            </div>
+
+            <div class="wizard-step" data-step="2">
+              <label for="questCategory">Category</label>
+              <div class="inline-row">
+                <select id="questCategory"></select>
+                <button id="addCategoryBtn" type="button" class="wiz-btn wiz-small" title="Add a category" aria-label="Add a category">+</button>
               </div>
-              <label for="chainEndMode">How does this quest end?</label>
-              <select id="chainEndMode">
-                <option value="none">No end time (I just mark it done)</option>
-                <option value="length">It lasts a set number of minutes</option>
-                <option value="time">It ends at a set time</option>
+              <label for="questDifficulty">Difficulty</label>
+              <select id="questDifficulty">
+                <option value="Easy">Easy</option>
+                <option value="Medium">Medium</option>
+                <option value="Hard">Hard</option>
+                <option value="Extreme">Very Hard</option>
               </select>
-              <div id="chainLengthRow" hidden>
-                <label for="chainDuration">Minutes it lasts:</label>
-                <input type="number" id="chainDuration" min="1" max="1439" step="1" value="30">
+              <label for="questPriority">Priority</label>
+              <select id="questPriority">
+                <option value="Critical">Critical</option>
+                <option value="High">High</option>
+                <option value="Medium" selected>Medium</option>
+                <option value="Low">Low</option>
+              </select>
+            </div>
+
+            <div class="wizard-step" data-step="3">
+              <label for="questTimingMode">Timing</label>
+              <select id="questTimingMode">
+                <option value="fixed">Fixed time</option>
+                <option value="chained">Relative to another quest</option>
+              </select>
+              <div id="chainContainer" hidden>
+                <label for="chainAnchor">Follows this quest</label>
+                <select id="chainAnchor"></select>
+                <label for="chainGap">This quest comes</label>
+                <div class="chain-row">
+                  <input type="number" id="chainGap" min="0" max="1439" step="1" value="10">
+                  <span>minutes</span>
+                  <select id="chainMode">
+                    <option value="after">after it ends</option>
+                    <option value="before">before it starts</option>
+                  </select>
+                </div>
+                <label for="chainEndMode">How does this quest end?</label>
+                <select id="chainEndMode">
+                  <option value="none">No end time (I just mark it done)</option>
+                  <option value="length">It lasts a set number of minutes</option>
+                  <option value="time">It ends at a set time</option>
+                </select>
+                <div id="chainLengthRow" hidden>
+                  <label for="chainDuration">Minutes it lasts</label>
+                  <input type="number" id="chainDuration" min="1" max="1439" step="1" value="30">
+                </div>
+                <div id="chainEndClockRow" hidden>
+                  <label for="chainEndClock">It ends at</label>
+                  <input type="time" id="chainEndClock">
+                </div>
+                <small id="chainEndHint"></small>
+                <label class="check-row" for="chainAllowLate"><input type="checkbox" id="chainAllowLate"><span>Allow it to move past 11 PM</span></label>
+                <small>Normally a quest that follows another one is never pushed later than 11 PM, so a late finish does
+                  not eat into your sleep.</small>
+                <div id="chainPreview" class="chain-preview"></div>
+                <div id="chainError" class="wizard-error" hidden></div>
               </div>
-              <div id="chainEndClockRow" hidden>
-                <label for="chainEndClock">It ends at:</label>
-                <input type="time" id="chainEndClock">
+              <div id="fixedTimeContainer">
+                <label class="check-row" for="questAnytime"><input type="checkbox" id="questAnytime"><span>🔕 Anytime quest (no set time)</span></label>
+                <div class="time-pair">
+                  <div>
+                    <label for="questStartTime">Start time</label>
+                    <input type="time" id="questStartTime">
+                  </div>
+                  <div>
+                    <label for="questEndTime">End time</label>
+                    <input type="time" id="questEndTime">
+                  </div>
+                </div>
               </div>
-              <small id="chainEndHint"></small>
-              <label for="chainAllowLate">Allow it to move past 11 PM<input type="checkbox" id="chainAllowLate"></label>
-              <small>Normally a quest that follows another one is never pushed later than 11 PM, so a late finish does
-                not eat into your sleep.</small>
-              <div id="chainPreview" class="chain-preview"></div>
-              <div id="chainError" class="wizard-error" hidden></div>
-            </div>
-            <div id="fixedTimeContainer">
-              <label for="questAnytime">🔕Anytime quest:<input type="checkbox" id="questAnytime"></label>
-              <label for="questStartTime">Start time:</label>
-              <input type="time" id="questStartTime">
-              <label for="questEndTime">End time:</label>
-              <input type="time" id="questEndTime">
-            </div>
-            <label for="questRemindInQuiet">🔔 Remind me even during quiet hours<input type="checkbox"
-                id="questRemindInQuiet"></label>
-            <label for="questMustDo">⚠️ Must do<input type="checkbox" id="questMustDo"></label>
-            <div id="mustDoContainer" hidden>
-              <label for="questFirstAction">First small action (about 2 minutes):</label>
-              <input type="text" id="questFirstAction" maxlength="80" placeholder="e.g. Open the zyBook">
-              <small>Needs a start time (the end time is optional; with no end it stays due until the end of the day), or tick Anytime: then it rings at your Anytime times (default 12:00, 5:00 PM, 9:00 PM) until you do it.</small>
-              <div id="overlayPermRow" hidden>
-                <small id="overlayPermText"></small>
-                <button type="button" id="overlayPermBtn" hidden>Allow</button>
+              <label class="check-row" for="questRemindInQuiet"><input type="checkbox" id="questRemindInQuiet"><span>🔔 Remind me even during quiet hours</span></label>
+              <label class="check-row" for="questMustDo"><input type="checkbox" id="questMustDo"><span>⚠️ Must do</span></label>
+              <div id="mustDoContainer" hidden>
+                <label for="questFirstAction">First small action (about 2 minutes)</label>
+                <input type="text" id="questFirstAction" maxlength="80" placeholder="e.g. Open the zyBook">
+                <small>Needs a start time (the end time is optional; with no end it stays due until the end of the day), or tick Anytime: then it rings at your Anytime times (default 12:00, 5:00 PM, 9:00 PM) until you do it.</small>
+                <div id="overlayPermRow" hidden>
+                  <small id="overlayPermText"></small>
+                  <button type="button" id="overlayPermBtn" class="wiz-btn wiz-small" hidden>Allow</button>
+                </div>
               </div>
+              <div id="mustDoError" class="wizard-error" hidden></div>
+              <div id="timeError" class="wizard-error" hidden></div>
+              <label for="questDueDate">Due date <span class="opt">(optional)</span></label>
+              <input type="date" id="questDueDate">
             </div>
-            <div id="mustDoError" class="wizard-error" hidden></div>
-            <label for="questDueDate">Due date:</label>
-            <input type="date" id="questDueDate">
-          </div>
-          <div class="wizard-step" data-step="4">
-            <label for="questRecurring">Repeating:</label>
-            <select id="questRecurring">
-              <option value="none">None</option>
-              <option value="daily">Daily</option>
-              <option value="weekly">Weekly</option>
-              <option value="custom">Custom</option>
-            </select>
-            <div id="daySelectorContainer" hidden>
-              <h4>Repeat on:</h4>
-              <label><input type="checkbox" class="repeat-day" value="0"> Sun</label>
-              <label><input type="checkbox" class="repeat-day" value="1"> Mon</label>
-              <label><input type="checkbox" class="repeat-day" value="2"> Tue</label>
-              <label><input type="checkbox" class="repeat-day" value="3"> Wed</label>
-              <label><input type="checkbox" class="repeat-day" value="4"> Thu</label>
-              <label><input type="checkbox" class="repeat-day" value="5"> Fri</label>
-              <label><input type="checkbox" class="repeat-day" value="6"> Sat</label>
+
+            <div class="wizard-step" data-step="4">
+              <label for="questRecurring">Repeating</label>
+              <select id="questRecurring">
+                <option value="none">None</option>
+                <option value="daily">Daily</option>
+                <option value="weekly">Weekly</option>
+                <option value="custom">Custom</option>
+              </select>
+              <div id="daySelectorContainer" hidden>
+                <label>Repeat on</label>
+                <div class="day-chips">
+                  <label class="day-chip"><input type="checkbox" class="repeat-day" value="0"><span>Sun</span></label>
+                  <label class="day-chip"><input type="checkbox" class="repeat-day" value="1"><span>Mon</span></label>
+                  <label class="day-chip"><input type="checkbox" class="repeat-day" value="2"><span>Tue</span></label>
+                  <label class="day-chip"><input type="checkbox" class="repeat-day" value="3"><span>Wed</span></label>
+                  <label class="day-chip"><input type="checkbox" class="repeat-day" value="4"><span>Thu</span></label>
+                  <label class="day-chip"><input type="checkbox" class="repeat-day" value="5"><span>Fri</span></label>
+                  <label class="day-chip"><input type="checkbox" class="repeat-day" value="6"><span>Sat</span></label>
+                </div>
+              </div>
+              <div id="customIntervalContainer" hidden>
+                <label for="questRepeatEvery">Every how many days?</label>
+                <input type="number" id="questRepeatEvery" min="1" value="3">
+              </div>
+              <div id="repeatError" class="wizard-error" hidden></div>
+              <label class="check-row" for="questStreakEnabled"><input type="checkbox" id="questStreakEnabled"><span>🔥 Track a streak <small>(daily or weekly quests)</small></span></label>
+              <label class="check-row" for="questAdaptive"><input type="checkbox" id="questAdaptive"><span>🧠 Adaptive <small>(spaced repetition: the next time depends on how it went)</small></span></label>
             </div>
-            <div id="customIntervalContainer" hidden>
-              <label for="questRepeatEvery">Every how many days?</label>
-              <input type="number" id="questRepeatEvery" min="1" value="3">
+
+            <div class="wizard-step" data-step="5">
+              <div id="reviewSummary" class="review-list"></div>
             </div>
-            <label>🔥<input type="checkbox" id="questStreakEnabled"></label>
-            <label>🧠 Adaptive<input type="checkbox" id="questAdaptive"></label>
           </div>
-          <div class="wizard-step" data-step="5">
-            <h4>Review your quest</h4>
-            <div id="reviewSummary"></div>
+
+          <div class="wizard-foot">
+            <button id="wizardCancel" type="button" class="wiz-btn wiz-ghost">Cancel</button>
+            <span class="wiz-spacer"></span>
+            <button id="wizardBack" type="button" class="wiz-btn">Back</button>
+            <button id="wizardNext" type="button" class="wiz-btn wiz-primary">Next</button>
+            <button id="addQuestBtn" type="button" class="wiz-btn wiz-primary">Finish</button>
           </div>
-          <button id="wizardBack" type="button">⬅️</button>
-          <button id="wizardNext" type="button">➡️</button>
-          <button id="wizardCancel" type="button">Cancel</button>
-          <button id="addQuestBtn">Finish</button>
         </div>
       </section>
 

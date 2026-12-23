@@ -147,7 +147,9 @@
     setupTrash();
     renderPageList();
 
-    if (library.selectedPageId) {
+    if (openPageFromUrl()) {
+      // a quest's "Open page" link took us straight to a page
+    } else if (library.selectedPageId) {
       openPage(library.selectedPageId);
     } else if (library.pages.length > 0) {
       openPage(library.pages[0].id);
@@ -157,6 +159,39 @@
 
     updateTrashButton();
     console.log("Init complete");
+  }
+
+  /* =======================================================
+     OPEN A PAGE FROM A LINK (library.html?page=<id>)
+  ======================================================= */
+
+  function openPageFromUrl() {
+    let id = null;
+    try {
+      id = new URLSearchParams(window.location.search).get("page");
+    } catch (e) {}
+    if (!id) return false;
+    try {
+      window.history.replaceState(null, "", window.location.pathname);
+    } catch (e) {}
+
+    const page = library.pages.find((p) => p.id === id);
+    if (!page) {
+      showToast("That page is no longer in your Library.");
+      return false;
+    }
+    // make sure its folders are open in the sidebar
+    let parentId = page.parentId;
+    let guard = 0;
+    while (parentId && guard++ < 12) {
+      localStorage.setItem("folderState_" + parentId, "open");
+      const parent = library.pages.find((p) => p.id === parentId);
+      parentId = parent ? parent.parentId : null;
+    }
+    localStorage.setItem("folderState_" + page.id, "open");
+    renderPageList();
+    openPage(page.id);
+    return true;
   }
 
   /* =======================================================
@@ -954,6 +989,14 @@
       });
 
     deletePageBtn?.addEventListener("click", deleteCurrentPage);
+
+    // "+ Quest": open the quest maker already linked to the page (or folder) that is open
+    document.getElementById("newLibraryQuestBtn")?.addEventListener("click", function () {
+      const page = getSelectedPage();
+      if (!page) return;
+      flushPendingSave(); // make sure what you just typed is saved before leaving
+      window.location.href = "quests.html?libPage=" + encodeURIComponent(page.id);
+    });
     pageTitle?.addEventListener("input", debouncedSaveCurrentPage);
 
     undoBtn?.addEventListener("click", undo);

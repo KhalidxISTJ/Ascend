@@ -53,6 +53,13 @@ const chainPreviewElement = document.getElementById("chainPreview")
 const chainErrorElement = document.getElementById("chainError")
 const customIntervalContainer = document.getElementById("customIntervalContainer")
 const questRepeatEveryElement = document.getElementById("questRepeatEvery")
+const questPageLinkElement = document.getElementById("questPageLink")
+const wizardNameError = document.getElementById("wizardNameError")
+const repeatError = document.getElementById("repeatError")
+const wizardTitleElement = document.getElementById("wizardTitle")
+const wizardStepLabel = document.getElementById("wizardStepLabel")
+const wizardStepName = document.getElementById("wizardStepName")
+const wizardBarFill = document.getElementById("wizardBarFill")
 const { LocalNotifications } = (typeof Capacitor !== "undefined") ? Capacitor.Plugins : {};
 let currentStep = 1
 
@@ -571,6 +578,87 @@ function getStepLinkLabel(quest) {
   } catch (e) {}
 
   return skillName + " → " + stepTitle;
+}
+
+// =====================================================
+// LIBRARY PAGE LINK - a quest can point to a Library page or folder
+// =====================================================
+// A quest keeps pageLink = { pageId, title }. The Library itself is read from the
+// synced "<email>_ascendLibrary" data, so the link works on every device.
+
+let libraryPagesCache = { at: 0, pages: [] };
+
+function readLibraryPages() {
+  // Reading the whole Library is not cheap, so reuse the result for a couple of seconds
+  if (Date.now() - libraryPagesCache.at < 2000) return libraryPagesCache.pages;
+  let pages = [];
+  try {
+    const lib = JSON.parse(localStorage.getItem(questUser + "_ascendLibrary") || "null");
+    if (lib && Array.isArray(lib.pages)) pages = lib.pages.filter((p) => p && p.id);
+  } catch (e) {}
+  libraryPagesCache = { at: Date.now(), pages };
+  return pages;
+}
+
+// "College › Classes and grades › Grades"
+function libraryPagePath(page, pages) {
+  const names = [];
+  let cur = page;
+  let guard = 0;
+  while (cur && guard++ < 12) {
+    names.unshift(cur.title || "Untitled");
+    const parentId = cur.parentId;
+    cur = parentId ? pages.find((p) => p.id === parentId) : null;
+  }
+  return names.join(" › ");
+}
+
+function isLibraryFolder(page) {
+  return !!(page.isFolder || !page.parentId);
+}
+
+// Fill the "Library page" picker in the quest maker
+function fillPageLinkPicker(selectedId, fallbackTitle) {
+  if (!questPageLinkElement) return;
+  libraryPagesCache.at = 0; // always show the freshest Library here
+  const pages = readLibraryPages();
+  const rows = pages
+    .map((p) => ({ id: p.id, label: (isLibraryFolder(p) ? "📁 " : "📄 ") + libraryPagePath(p, pages) }))
+    .sort((a, b) => a.label.localeCompare(b.label));
+
+  questPageLinkElement.innerHTML = "";
+  const none = document.createElement("option");
+  none.value = "";
+  none.textContent = rows.length ? "None" : "None (your Library is empty)";
+  questPageLinkElement.appendChild(none);
+  rows.forEach((r) => {
+    const opt = document.createElement("option");
+    opt.value = r.id;
+    opt.textContent = r.label;
+    questPageLinkElement.appendChild(opt);
+  });
+  if (selectedId && !rows.some((r) => r.id === selectedId)) {
+    const opt = document.createElement("option");
+    opt.value = selectedId;
+    opt.textContent = (fallbackTitle || "A page") + " (no longer in your Library)";
+    questPageLinkElement.appendChild(opt);
+  }
+  questPageLinkElement.value = selectedId || "";
+}
+
+function readPageLinkFromForm(existing) {
+  const id = questPageLinkElement ? questPageLinkElement.value : "";
+  if (!id) return null;
+  const page = readLibraryPages().find((p) => p.id === id);
+  if (page) return { pageId: id, title: page.title || "Untitled" };
+  return existing && existing.pageId === id ? existing : { pageId: id, title: "" };
+}
+
+// What the quest card shows for the link: the live path if the page still exists
+function getPageLinkLabel(link) {
+  const pages = readLibraryPages();
+  const page = pages.find((p) => p.id === link.pageId);
+  return page ? libraryPagePath(page, pages) : (link.title || "Library page");
 }
 
 function escapeQuestText(text) {
@@ -1497,6 +1585,9 @@ function createQuestElement(quest) {
   if (quest.stepLink) {
     extraLines.push(`🗺 For: ${escapeQuestText(getStepLinkLabel(quest))}`);
   }
+  if (quest.pageLink && quest.pageLink.pageId) {
+    extraLines.push(`📖 Page: ${escapeQuestText(getPageLinkLabel(quest.pageLink))}`);
+  }
 
   if (isChainedQuest(quest)) {
     const anchorQuest = quests.find((q) => String(q.createdAt) === String(quest.anchor.questId));
@@ -1553,6 +1644,10 @@ function createQuestElement(quest) {
     info += `<br>⏱ ${formatFocusTime(quest.focusSeconds)} focused`;
   }
 
+  if (quest.pageLink && quest.pageLink.pageId) {
+    info += `<br>📖 <a class="quest-page-link" href="library.html?page=${encodeURIComponent(quest.pageLink.pageId)}" title="${escapeQuestText(getPageLinkLabel(quest.pageLink))}">Open page</a>`;
+  }
+
   time.innerHTML = info;
 
   // DETAILS
@@ -1564,15 +1659,15 @@ function createQuestElement(quest) {
   const extraHtml = extraLines.length ? extraLines.join("<br>") + "<br><br>" : "";
 
   details.innerHTML = `
-    ${extraHtml}Priority: ${priority}
+    ${extraHtml}Priority: ${escapeQuestText(priority)}
     <br>
-    Type: ${type}
+    Type: ${escapeQuestText(type)}
     <br>
-    Difficulty: ${difficulty}
+    Difficulty: ${escapeQuestText(difficulty)}
     <br>
-    Recurring: ${recurring}
+    Recurring: ${escapeQuestText(recurring)}
     <br>
-    Section: ${section}
+    Section: ${escapeQuestText(section)}
     <br>
     Due: ${dueDate ? formatDate(dueDate) : "None"}
     <br>
@@ -1786,6 +1881,7 @@ function createQuestObject() {
       : (isEditing ? (editingQuest.repeatEveryDays || 0) : 0),
     nextDue: isEditing ? (editingQuest.nextDue || null) : null,
     stepLink: isEditing ? (editingQuest.stepLink || null) : pendingStepLink,
+    pageLink: readPageLinkFromForm(isEditing ? editingQuest.pageLink : null),
     ongoingOn: isEditing ? (editingQuest.ongoingOn || null) : null,
     hiddenUntil: isEditing ? (editingQuest.hiddenUntil || "") : "",
     mustDo: questMustDoElement ? questMustDoElement.checked : false,
@@ -1835,6 +1931,10 @@ function resetQuestForm() {
   editingQuest = null;
   pendingStepLink = null;
   updateStepLinkBanner();
+  fillPageLinkPicker("");
+  showWizardNameError("");
+  showRepeatError("");
+  if (wizardTitleElement) wizardTitleElement.textContent = "Create a quest";
   if (addQuestBtn) {
     addQuestBtn.textContent = "Finish";
   }
@@ -1854,6 +1954,8 @@ function resetQuestForm() {
 
 function startEditingQuest(quest) {
   editingQuest = quest;
+  if (wizardTitleElement) wizardTitleElement.textContent = "Edit quest";
+  fillPageLinkPicker(quest.pageLink ? quest.pageLink.pageId : "", quest.pageLink ? quest.pageLink.title : "");
 
   questInput.value = quest.name;
   questNotesElement.value = quest.notes || "";
@@ -1917,6 +2019,7 @@ function startEditingQuest(quest) {
   if (questCreator) {
     questCreator.hidden = false;
   }
+  showStep(currentStep);
   if (questStreakEnabledElement) questStreakEnabledElement.checked = !!quest.streakEnabled;
   if (questAdaptiveElement) questAdaptiveElement.checked = !!quest.adaptive;
   if (questRemindInQuietElement) questRemindInQuietElement.checked = !!quest.remindInQuiet;
@@ -1935,7 +2038,20 @@ function startEditingQuest(quest) {
 
 if (addQuestBtn) {
   addQuestBtn.onclick = () => {
-    if (!questInput.value.trim()) {
+    const nameProblem = getNameProblem();
+    if (nameProblem) {
+      showWizardNameError(nameProblem);
+      currentStep = 1;
+      showStep(currentStep);
+      questInput.focus();
+      return;
+    }
+
+    const repeatProblem = getRepeatProblem();
+    if (repeatProblem) {
+      showRepeatError(repeatProblem);
+      currentStep = 4;
+      showStep(currentStep);
       return;
     }
 
@@ -2645,6 +2761,9 @@ if (newQuestBtn && questCreator) {
     questCreator.hidden = false;
     newQuestBtn.hidden = true;
     syncSectionPicker(true);
+    fillPageLinkPicker("");
+    showStep(currentStep);
+    questInput.focus();
   };
 }
 
@@ -3141,6 +3260,8 @@ function getHighestPriorityToday() {
 // QUEST MAKING SYSTEM
 // =====================
 
+const WIZARD_STEP_NAMES = ["Basics", "Details", "Timing", "Repeat", "Review"];
+
 function showStep(stepNumber) {
   wizardSteps.forEach((step) => {
     step.hidden = Number(step.dataset.step) != stepNumber
@@ -3151,6 +3272,49 @@ function showStep(stepNumber) {
   if (stepNumber === 5) {
     updateReviewSummary()
   }
+  // Step counter, progress bar and the buttons that make sense on this step
+  if (wizardStepLabel) wizardStepLabel.textContent = `Step ${stepNumber} of ${WIZARD_STEP_NAMES.length}`
+  if (wizardStepName) wizardStepName.textContent = WIZARD_STEP_NAMES[stepNumber - 1] || ""
+  if (wizardBarFill) wizardBarFill.style.width = (stepNumber / WIZARD_STEP_NAMES.length) * 100 + "%"
+  if (wizardBack) wizardBack.hidden = stepNumber === 1
+  if (wizardNext) wizardNext.hidden = stepNumber === WIZARD_STEP_NAMES.length
+  // Finish only on the last step. When editing, Save is available on every step.
+  if (addQuestBtn) addQuestBtn.hidden = !(stepNumber === WIZARD_STEP_NAMES.length || editingQuest !== null)
+  const body = document.querySelector(".wizard-body")
+  if (body) body.scrollTop = 0
+}
+
+if (questInput) {
+  questInput.addEventListener("input", () => showWizardNameError(""))
+}
+if (questRecurringElement) {
+  questRecurringElement.addEventListener("change", () => showRepeatError(""))
+}
+document.querySelectorAll(".repeat-day").forEach((cb) => cb.addEventListener("change", () => showRepeatError("")))
+
+function showWizardNameError(message) {
+  if (!wizardNameError) return
+  wizardNameError.textContent = message
+  wizardNameError.hidden = !message
+}
+
+function showRepeatError(message) {
+  if (!repeatError) return
+  repeatError.textContent = message
+  repeatError.hidden = !message
+}
+
+// Returns a message if the name is missing, or ""
+function getNameProblem() {
+  return questInput.value.trim() ? "" : "Give your quest a name."
+}
+
+// A weekly quest needs to know which day(s). With no days it falls back to the due date's weekday.
+function getRepeatProblem() {
+  if (!questRecurringElement || questRecurringElement.value !== "weekly") return ""
+  const anyDay = document.querySelectorAll(".repeat-day:checked").length > 0
+  if (anyDay || (questDueDateElement && questDueDateElement.value)) return ""
+  return "Pick the day(s) this repeats on (or set a due date on the Timing step to use its weekday)."
 }
 
 // Section dropdown in the wizard: pick which section the quest goes in (not just the tab you are on)
@@ -3209,6 +3373,23 @@ if (wizardBack && wizardNext && wizardCancel) {
     }
   })
   wizardNext.addEventListener("click", () => {
+    if (currentStep === 1) {
+      const nameProblem = getNameProblem()
+      if (nameProblem) {
+        showWizardNameError(nameProblem)
+        questInput.focus()
+        return
+      }
+      showWizardNameError("")
+    }
+    if (currentStep === 4) {
+      const repeatProblem = getRepeatProblem()
+      if (repeatProblem) {
+        showRepeatError(repeatProblem)
+        return
+      }
+      showRepeatError("")
+    }
     if (currentStep === 3) {
       const chainProblem = getChainProblem();
       if (chainProblem) {
@@ -3248,14 +3429,42 @@ function getTimingSummary() {
       : `Follows: ${rule}`;
   }
   if (noTimeBox && noTimeBox.checked) return "Anytime (no set time)";
-  return `Start Time: ${formatTime(questStartTimeElement.value)} End Time: ${formatTime(questEndTimeElement.value)}`;
+  if (!questStartTimeElement.value && !questEndTimeElement.value) return "No set time";
+  if (questStartTimeElement.value && !questEndTimeElement.value) return `From ${formatTime(questStartTimeElement.value)}`;
+  return `${formatTime(questStartTimeElement.value)} - ${formatTime(questEndTimeElement.value)}`;
 }
 
 function updateReviewSummary() {
-  reviewSummary.innerHTML = `Name: ${questInput.value}
-  <br>Category: ${questCategoryElement.value} Difficulty: ${questDifficultyElement.value} Priority: ${questPriority.value}
-  <br>${getTimingSummary()}  Due Date: ${formatDate(questDueDateElement.value)} 
-  <br>Recurring: ${questRecurringElement.value === "custom" ? "every " + (questRepeatEveryElement ? questRepeatEveryElement.value : "?") + " days" : questRecurringElement.value} Streak: ${questStreakEnabledElement.checked ? "yes" : "No"}${questMustDoElement && questMustDoElement.checked ? "<br>⚠️ Must do. First action: " + escapeQuestText(questFirstActionElement.value.trim()) : ""}`
+  const rows = []
+  const add = (label, value) => rows.push(`<div class="review-row"><span class="review-label">${label}</span><span class="review-value">${value}</span></div>`)
+  const sectionPicker = document.getElementById("questSectionPicker")
+  const recurring = questRecurringElement.value
+  let repeatText = "Does not repeat"
+  if (recurring === "daily") repeatText = "Every day"
+  else if (recurring === "custom") repeatText = "Every " + (questRepeatEveryElement ? escapeQuestText(questRepeatEveryElement.value) : "?") + " days"
+  else if (recurring === "weekly") {
+    const dayNames = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+    const days = [...document.querySelectorAll(".repeat-day:checked")].map((cb) => dayNames[Number(cb.value)])
+    repeatText = days.length ? "Weekly on " + days.join(", ") : "Weekly (on the due date's weekday)"
+  }
+  const flags = []
+  if (questStreakEnabledElement.checked) flags.push("🔥 Streak")
+  if (questAdaptiveElement && questAdaptiveElement.checked) flags.push("🧠 Adaptive")
+  if (questRemindInQuietElement && questRemindInQuietElement.checked) flags.push("🔔 Reminds in quiet hours")
+
+  add("Name", escapeQuestText(questInput.value.trim()))
+  if (questNotesElement.value.trim()) add("Notes", escapeQuestText(questNotesElement.value.trim()))
+  const link = readPageLinkFromForm(null)
+  if (link) add("Library page", "📖 " + escapeQuestText(getPageLinkLabel(link)))
+  add("Category", escapeQuestText(questCategoryElement.value))
+  if (sectionPicker && sectionPicker.value) add("Section", escapeQuestText(sectionPicker.value))
+  add("Difficulty / Priority", escapeQuestText(questDifficultyElement.value) + " / " + escapeQuestText(questPriority.value))
+  add("When", getTimingSummary())
+  add("Due date", questDueDateElement.value ? escapeQuestText(formatDate(questDueDateElement.value)) : "None")
+  add("Repeats", repeatText)
+  if (flags.length) add("Options", flags.join(" · "))
+  if (questMustDoElement && questMustDoElement.checked) add("Must do", "⚠️ First action: " + escapeQuestText(questFirstActionElement.value.trim()))
+  reviewSummary.innerHTML = rows.join("")
 }
 
 
@@ -3729,11 +3938,11 @@ function updateStepLinkBanner() {
   if (!banner) {
     banner = document.createElement("div");
     banner.id = "stepLinkBanner";
-    banner.style.cssText = "margin:0 0 10px;padding:6px 10px;border-left:3px solid #3fb68b;font-size:0.9rem;";
+    banner.className = "wizard-banner";
 
-    const title = box.querySelector("h3");
+    const body = box.querySelector(".wizard-body");
 
-    if (title && title.nextSibling) box.insertBefore(banner, title.nextSibling);
+    if (body) box.insertBefore(banner, body);
     else box.appendChild(banner);
   }
 
@@ -3775,8 +3984,40 @@ function openWizardForStepLink() {
   questCreator.hidden = false;
   newQuestBtn.hidden = true;
   syncSectionPicker(true);
+  fillPageLinkPicker("");
+  showStep(1);
 
   updateStepLinkBanner();
+}
+
+// Library "+ Quest" opens quests.html?libPage=<pageId>: open the maker linked to that page
+function openWizardForPageLink() {
+  let params;
+
+  try {
+    params = new URLSearchParams(window.location.search);
+  } catch (e) {
+    return;
+  }
+
+  const pageId = params.get("libPage");
+
+  if (!pageId || !questCreator || !newQuestBtn) return;
+
+  try {
+    window.history.replaceState(null, "", window.location.pathname);
+  } catch (e) {}
+
+  libraryPagesCache.at = 0;
+  const page = readLibraryPages().find((p) => p.id === pageId);
+
+  if (!page) return; // the page is gone: just stay on the Quests page
+
+  questCreator.hidden = false;
+  newQuestBtn.hidden = true;
+  syncSectionPicker(true);
+  fillPageLinkPicker(pageId, page.title);
+  showStep(1);
 }
 
 function initializeQuestSystem() {
@@ -3810,6 +4051,7 @@ function initializeQuestSystem() {
     requestReminderReschedule();
     scheduleQuestNotification();
     openWizardForStepLink();
+    openWizardForPageLink();
     console.log("✅ Quest system fully reconciled. quests.length =", quests.length);
   }
 
