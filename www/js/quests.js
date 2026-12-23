@@ -1505,6 +1505,11 @@ function renderQuests() {
       continue;
     }
 
+    // A skill lives inside its parent's card. Only a skill whose parent is gone gets its own card.
+    if (isSkill(quest) && getSkillParent(quest)) {
+      continue;
+    }
+
     if (isSkill(quest) || !isQuestScheduledToday(quest) || isQuestHidden(quest)) {
       const li = createQuestElement(quest);
       notTodayQuestList.appendChild(li);
@@ -1885,12 +1890,257 @@ function createQuestElement(quest) {
   if ((recurring === "daily" || recurring === "weekly") && streakEnabled) {
     li.appendChild(createStreakGrid(quest))
   }
+  if (!isSkill(quest)) {
+    const skillsBox = createSkillsBox(quest);
+    if (skillsBox) li.appendChild(skillsBox);
+  }
   li.appendChild(buttons);
   li.appendChild(details);
 
 
   return li;
 }
+
+// =====================================================
+// SKILLS BOX - the focus skills attached to a quest, shown inside its card
+// =====================================================
+
+function addDaysToKey(key, days) {
+  const d = parseDateKey(key);
+  d.setDate(d.getDate() + days);
+  return getDateString(d);
+}
+
+function getSkillRating(skill, key) {
+  return (skill.skillLog && skill.skillLog[key]) || "";
+}
+
+// Every-day skills are always due. Adaptive ones come back when their gap is over.
+// A skill rated today stays in the list so the card does not reshuffle while you rate.
+function isSkillDue(skill, todayKey) {
+  if (!skill.skillAdaptive) return true;
+  if (getSkillRating(skill, todayKey)) return true;
+  return !skill.skillNextDue || skill.skillNextDue <= todayKey;
+}
+
+function getSkillStreak(skill, parent) {
+  const log = skill.skillLog || {};
+  if (skill.skillAdaptive) {
+    // only the days it was rated count; a "didn't hold it" ends the streak
+    let n = 0;
+    for (const key of Object.keys(log).sort().reverse()) {
+      if (log[key] === "held" || log[key] === "mostly") n++;
+      else break;
+    }
+    return n;
+  }
+  const todayKey = getTodayDateKey();
+  const skipsDays = parent && (parent.recurring === "daily" || parent.recurring === "weekly");
+  let n = 0;
+  let i = log[todayKey] ? 0 : 1;
+  for (let guard = 0; guard < 400; guard++, i++) {
+    const date = new Date();
+    date.setHours(0, 0, 0, 0);
+    date.setDate(date.getDate() - i);
+    if (skipsDays && !questRunsOnDate(parent, date, i)) continue; // the parent did not run that day
+    const r = log[getDateString(date)];
+    if (r === "held" || r === "mostly") n++;
+    else break;
+  }
+  return n;
+}
+
+function getSkillStats(skill) {
+  const log = skill.skillLog || {};
+  const done = Object.keys(log).filter((k) => log[k] === "held" || log[k] === "mostly").sort();
+  return { times: done.length, last: done.length ? done[done.length - 1] : "" };
+}
+
+// Which skills fill the slots, which wait, which are not due, which are hidden.
+// Order: pinned, then "use today", then every-day skills, then due adaptive ones (most overdue first).
+function pickSkills(parent) {
+  const todayKey = getTodayDateKey();
+  const all = getSkillsOf(parent);
+  const useToday = parent.skillUseToday && parent.skillUseToday.date === todayKey
+    ? parent.skillUseToday.ids.map(String)
+    : [];
+  const hidden = all.filter((q) => isQuestHidden(q));
+  const live = all.filter((q) => !isQuestHidden(q));
+  const wanted = (q) => q.pinned || useToday.includes(String(q.createdAt)) || isSkillDue(q, todayKey);
+  const rank = (q) => (q.pinned ? 0 : useToday.includes(String(q.createdAt)) ? 1 : q.skillAdaptive ? 3 : 2);
+  const candidates = live.filter(wanted).sort((a, b) => {
+    if (rank(a) !== rank(b)) return rank(a) - rank(b);
+    if (rank(a) === 3) return String(a.skillNextDue || "").localeCompare(String(b.skillNextDue || ""));
+    return Number(a.createdAt) - Number(b.createdAt);
+  });
+  const slots = getSkillSlots(parent);
+  return {
+    shown: candidates.slice(0, slots),
+    more: candidates.slice(slots),
+    notDue: live.filter((q) => !wanted(q)).sort((a, b) => String(a.skillNextDue || "").localeCompare(String(b.skillNextDue || ""))),
+    hidden,
+  };
+}
+
+// Rate a skill for today. Tapping the same rating again undoes it. Changing it re-works the gap from the start of today.
+function rateSkill(skill, rating) {
+  const todayKey = getTodayDateKey();
+  if (!skill.skillLog) skill.skillLog = {};
+  if (!skill.skillBefore || skill.skillBefore.date !== todayKey) {
+    skill.skillBefore = { date: todayKey, gap: Number(skill.skillGap) || 1, nextDue: skill.skillNextDue || "" };
+  }
+  const base = skill.skillBefore;
+
+  if (skill.skillLog[todayKey] === rating) {
+    delete skill.skillLog[todayKey];
+    skill.skillGap = base.gap;
+    skill.skillNextDue = base.nextDue;
+    skill.skillBefore = null;
+  } else {
+    if (skill.skillAdaptive) {
+      let gap = base.gap;
+      if (rating === "held") gap = Math.min(30, gap * 2);
+      else if (rating === "not") gap = Math.max(1, Math.floor(gap / 2));
+      skill.skillGap = gap;
+      skill.skillNextDue = addDaysToKey(todayKey, gap);
+    }
+    skill.skillLog[todayKey] = rating;
+  }
+  saveQuests();
+  renderQuests();
+}
+
+function useSkillToday(parent, skill) {
+  const todayKey = getTodayDateKey();
+  const current = parent.skillUseToday && parent.skillUseToday.date === todayKey ? parent.skillUseToday.ids : [];
+  const id = String(skill.createdAt);
+  parent.skillUseToday = { date: todayKey, ids: current.map(String).includes(id) ? current : current.concat(id) };
+  saveQuests();
+  renderQuests();
+}
+
+function toggleSkillPin(skill) {
+  skill.pinned = !skill.pinned;
+  saveQuests();
+  renderQuests();
+}
+
+function skEl(tag, className, text) {
+  const node = document.createElement(tag);
+  if (className) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+function skBtn(label, onClick, className) {
+  const b = skEl("button", className || "sk-small", label);
+  b.type = "button";
+  b.onclick = (e) => { e.stopPropagation(); onClick(); };
+  return b;
+}
+
+function skillDots(skill) {
+  const wrap = skEl("div", "sk-dots");
+  for (let i = 6; i >= 0; i--) {
+    const r = getSkillRating(skill, getDaysAgoString(i));
+    wrap.appendChild(skEl("span", "sk-dot" + (r ? " " + r : "")));
+  }
+  return wrap;
+}
+
+function skillMetaText(skill, parent) {
+  const stats = getSkillStats(skill);
+  const bits = [];
+  const streak = getSkillStreak(skill, parent);
+  if (streak > 0) bits.push(`streak ${streak}`);
+  bits.push(stats.times === 1 ? "1 time" : `${stats.times} times`);
+  if (stats.last) bits.push(`last ${formatDate(stats.last)}`);
+  if (skill.skillAdaptive) bits.push(`gap ${Number(skill.skillGap) || 1} d`);
+  return bits.join(" · ");
+}
+
+// One skill row. mode: "shown" (rating buttons), "more" / "notdue" (Use today), "hidden" (Unhide)
+function createSkillRow(skill, parent, mode) {
+  const todayKey = getTodayDateKey();
+  const row = skEl("div", "sk-row");
+  const top = skEl("div", "sk-top");
+  const mark = getSkillRating(skill, todayKey);
+  top.appendChild(skEl("span", "sk-check" + (mark === "held" || mark === "mostly" ? " ok" : mark === "not" ? " no" : ""), mark === "held" || mark === "mostly" ? "✓" : mark === "not" ? "✕" : ""));
+  top.appendChild(skEl("span", "sk-name", skill.name));
+  const tags = [];
+  if (skill.pinned) tags.push("📌");
+  if (skill.skillAdaptive) tags.push("🧠");
+  if (tags.length) top.appendChild(skEl("span", "sk-tags", tags.join(" ")));
+  row.appendChild(top);
+
+  const meta = skEl("div", "sk-meta");
+  meta.appendChild(skillDots(skill));
+  meta.appendChild(skEl("span", "sk-text", skillMetaText(skill, parent)));
+  row.appendChild(meta);
+
+  if (mode === "shown") {
+    const rate = skEl("div", "sk-rate");
+    [["held", "Held it"], ["mostly", "Mostly"], ["not", "Didn't hold it"]].forEach(([value, label]) => {
+      const b = skBtn(label, () => rateSkill(skill, value), "sk-rbtn" + (mark === value ? " sel " + value : ""));
+      b.setAttribute("aria-pressed", mark === value ? "true" : "false");
+      rate.appendChild(b);
+    });
+    row.appendChild(rate);
+  }
+
+  const tools = skEl("div", "sk-tools");
+  if (mode === "more" || mode === "notdue") {
+    if (mode === "notdue" && skill.skillNextDue) tools.appendChild(skEl("span", "sk-text", `due ${formatDate(skill.skillNextDue)}`));
+    tools.appendChild(skBtn("Use today", () => useSkillToday(parent, skill)));
+  }
+  if (mode === "hidden") {
+    tools.appendChild(skEl("span", "sk-text", `back ${formatDate(skill.hiddenUntil)}`));
+    tools.appendChild(skBtn("Unhide", () => unhideQuest(skill)));
+  } else {
+    tools.appendChild(skBtn(skill.pinned ? "Unpin" : "Pin", () => toggleSkillPin(skill)));
+    tools.appendChild(skBtn("Hide", () => hideQuestPrompt(skill)));
+  }
+  tools.appendChild(skBtn("Edit", () => startEditingQuest(skill)));
+  tools.appendChild(skBtn("Delete", () => {
+    if (!confirm(`Delete the skill "${skill.name}"? This can't be undone.`)) return;
+    quests = quests.filter((q) => q !== skill);
+    saveQuests();
+    renderQuests();
+  }));
+  row.appendChild(tools);
+  return row;
+}
+
+function createSkillGroup(title, skills, parent, mode) {
+  const d = document.createElement("details");
+  d.className = "sk-group";
+  d.addEventListener("click", (e) => e.stopPropagation());
+  d.appendChild(skEl("summary", "", `${title} (${skills.length})`));
+  skills.forEach((s) => d.appendChild(createSkillRow(s, parent, mode)));
+  return d;
+}
+
+function createSkillsBox(parent) {
+  const all = getSkillsOf(parent);
+  if (!all.length) return null;
+  const box = skEl("div", "skills-box");
+  box.addEventListener("click", (e) => e.stopPropagation());
+  const { shown, more, notDue, hidden } = pickSkills(parent);
+  const runsToday = isQuestScheduledToday(parent);
+  const slots = getSkillSlots(parent);
+
+  box.appendChild(skEl("div", "sk-head", `SKILLS TO FOCUS ON (${shown.length}${all.length > shown.length ? " of " + all.length : ""}, up to ${slots})`));
+  if (!runsToday) {
+    box.appendChild(skEl("div", "sk-text", "Rate these on the days this quest runs."));
+  }
+  shown.forEach((s) => box.appendChild(createSkillRow(s, parent, runsToday ? "shown" : "notdue")));
+  if (!shown.length) box.appendChild(skEl("div", "sk-text", "Nothing is due today."));
+  if (more.length) box.appendChild(createSkillGroup("More skills", more, parent, "more"));
+  if (notDue.length) box.appendChild(createSkillGroup("Not due yet", notDue, parent, "notdue"));
+  if (hidden.length) box.appendChild(createSkillGroup("Hidden skills", hidden, parent, "hidden"));
+  return box;
+}
+
 function createStreakGrid(quest) {
   const container = document.createElement("div")
   container.className = "quest-streak"

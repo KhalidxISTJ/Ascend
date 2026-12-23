@@ -907,3 +907,161 @@ h3 {
   font-weight: 600;
   text-decoration: underline;
 }
+
+/* ===== Skills box inside a quest card ===== */
+.skills-box {
+  background: #f7f7f7;
+  border: 1px solid #cfcfcf;
+  border-radius: 10px;
+  padding: 8px 10px;
+  color: #1c1c1c;
+  font-size: 0.9rem;
+}
+
+.sk-head {
+  font-size: 0.7rem;
+  font-weight: 700;
+  color: #6b6b6b;
+  margin-bottom: 4px;
+}
+
+.sk-row {
+  padding: 8px 0;
+  border-top: 1px solid #e1e1e1;
+}
+
+.sk-head + .sk-row,
+.sk-text + .sk-row {
+  border-top: 0;
+}
+
+.sk-top {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.sk-name {
+  font-weight: 600;
+  flex: 1;
+  overflow-wrap: anywhere;
+}
+
+.sk-tags {
+  font-size: 0.8rem;
+}
+
+.sk-check {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 2px solid #555;
+  border-radius: 4px;
+  font-size: 0.75rem;
+  line-height: 14px;
+  text-align: center;
+  color: #fff;
+}
+
+.sk-check.ok {
+  background: #3fa34d;
+  border-color: #3fa34d;
+}
+
+.sk-check.no {
+  background: #d02a2a;
+  border-color: #d02a2a;
+}
+
+.sk-meta {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 4px 0 0 26px;
+  flex-wrap: wrap;
+}
+
+.sk-text {
+  font-size: 0.75rem;
+  color: #6b6b6b;
+}
+
+.sk-dots {
+  display: flex;
+  gap: 3px;
+}
+
+.sk-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 2px;
+  background: #444;
+}
+
+.sk-dot.held {
+  background: #3fa34d;
+}
+
+.sk-dot.mostly {
+  background: #e0a526;
+}
+
+.sk-dot.not {
+  background: #d02a2a;
+}
+
+.sk-rate {
+  display: flex;
+  gap: 6px;
+  margin: 8px 0 0 26px;
+  flex-wrap: wrap;
+}
+
+.sk-rbtn,
+.sk-small {
+  font-size: 0.75rem;
+  padding: 4px 8px;
+  border: 1px solid #bbb;
+  background: #fff;
+  color: #222;
+  border-radius: 7px;
+  cursor: pointer;
+}
+
+.sk-rbtn.sel.held {
+  background: #3fa34d;
+  border-color: #3fa34d;
+  color: #fff;
+}
+
+.sk-rbtn.sel.mostly {
+  background: #e0a526;
+  border-color: #e0a526;
+  color: #1c1c1c;
+}
+
+.sk-rbtn.sel.not {
+  background: #d02a2a;
+  border-color: #d02a2a;
+  color: #fff;
+}
+
+.sk-tools {
+  display: flex;
+  gap: 6px;
+  margin: 6px 0 0 26px;
+  align-items: center;
+  flex-wrap: wrap;
+}
+
+.sk-group {
+  border-top: 1px solid #d6d6d6;
+  margin-top: 6px;
+  padding-top: 6px;
+}
+
+.sk-group summary {
+  cursor: pointer;
+  font-size: 0.8rem;
+  color: #555;
+}
