@@ -346,8 +346,21 @@
       const box = makeOverlay(title);
       const reader = document.createElement("div");
       reader.id = "srScanReader";
-      reader.style.cssText = "width:100%;max-width:420px;min-height:220px";
-      box.appendChild(reader);
+      // The scanner decodes at the size the picture is SHOWN on screen, so a small picture means a blurry
+      // read of a thin barcode. We lay the picture out large (1000px wide) and shrink it with a transform,
+      // so the decoder gets many more pixels while the screen looks the same.
+      const frame = document.createElement("div");
+      frame.style.cssText = "width:100%;max-width:420px;overflow:hidden;position:relative";
+      const LAYOUT_W = 1000;
+      const showW = Math.min(420, Math.max(240, (window.innerWidth || 400) - 40));
+      const shrink = showW / LAYOUT_W;
+      reader.style.cssText = "width:" + LAYOUT_W + "px;transform:scale(" + shrink + ");transform-origin:0 0";
+      frame.style.height = "220px";
+      frame.appendChild(reader);
+      box.appendChild(frame);
+      try {
+        new ResizeObserver(() => { frame.style.height = Math.ceil(reader.offsetHeight * shrink) + "px"; }).observe(reader);
+      } catch (e) { }
       const msg = document.createElement("div");
       msg.style.cssText = "text-align:center;opacity:.9;min-height:1.4em";
       msg.textContent = "Point the camera at the barcode.";
@@ -359,11 +372,13 @@
       let scanner = null;
       let finished = false;
       let mathTimer = null;
+      let hintTimer = null;
 
       function finish(result) {
         if (finished) return;
         finished = true;
         clearTimeout(mathTimer);
+        clearTimeout(hintTimer);
         const done = () => { try { box.remove(); } catch (e) { } resolve(result); };
         try {
           if (scanner) {
@@ -393,7 +408,12 @@
           scanner = new window.Html5Qrcode("srScanReader", formats.length ? { formatsToSupport: formats, verbose: false } : { verbose: false });
           return scanner.start(
             { facingMode: "environment" },
-            { fps: 10, qrbox: { width: 260, height: 160 } },
+            {
+              fps: 12,
+              // big scan area (product barcodes are long and thin) and a sharper picture with continuous focus
+              qrbox: (vw, vh) => ({ width: Math.max(60, Math.floor(vw * 0.9)), height: Math.max(60, Math.floor(vh * 0.75)) }),
+              videoConstraints: { facingMode: "environment", width: { ideal: 1920 }, height: { ideal: 1080 }, advanced: [{ focusMode: "continuous" }] },
+            },
             (text) => {
               const code = String(text || "").trim();
               if (!code || finished) return;
@@ -404,7 +424,25 @@
               finish({ code });
             },
             () => { },
-          );
+          ).then(() => {
+            if (finished) return;
+            // flashlight button, only when this phone's camera has one
+            try {
+              const torch = scanner.getRunningTrackCameraCapabilities().torchFeature();
+              if (torch && torch.isSupported()) {
+                let on = false;
+                const tb = overlayButton("Flashlight", () => {
+                  on = !on;
+                  Promise.resolve(torch.apply(on)).then(() => { tb.textContent = on ? "Flashlight: on" : "Flashlight"; }).catch(() => { on = !on; });
+                });
+                buttons.insertBefore(tb, buttons.firstChild);
+              }
+            } catch (e) { }
+            // if nothing is read for a while, tell the user what to change
+            hintTimer = setTimeout(() => {
+              if (!finished) msg.textContent = "Still looking. Hold the barcode 15 to 20 cm away, fill the box, and add light.";
+            }, 15000);
+          });
         })
         .catch((e) => {
           if (finished) return;
