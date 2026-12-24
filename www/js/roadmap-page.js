@@ -30,6 +30,130 @@ let navigationStack = [];
 let editingSkill = false;
 
 // =======================
+// RECENT SKILLS
+// =======================
+
+// A skill counts as "recent" once it has been open for at least 10 seconds.
+// The list is kept per device. The inspector shows the newest 5.
+const RECENT_MIN_MS = 10000;
+const RECENT_SHOW = 5;
+const RECENT_KEEP = 12;
+let recentTimer = null;
+let recentTimerFor = null;
+
+function recentKey() {
+  return (localStorage.getItem("currentUserEmail") || "") + "_ascendRecentSkills";
+}
+
+function readRecentSkills() {
+  try {
+    const list = JSON.parse(localStorage.getItem(recentKey()) || "[]");
+    return Array.isArray(list) ? list : [];
+  } catch (e) {
+    return [];
+  }
+}
+
+function noteRecentSkill(id) {
+  const list = readRecentSkills().filter((x) => x !== id);
+  list.unshift(id);
+  try {
+    localStorage.setItem(recentKey(), JSON.stringify(list.slice(0, RECENT_KEEP)));
+  } catch (e) { }
+}
+
+// Called every time the inspector is drawn. A redraw of the same skill (after an
+// edit, for example) keeps the clock running instead of restarting it.
+function trackRecentSkill() {
+  const id = currentSkill ? currentSkill.id : null;
+  if (!id || id === "root") {
+    clearTimeout(recentTimer);
+    recentTimer = null;
+    recentTimerFor = null;
+    return;
+  }
+  if (recentTimerFor === id) return;
+  clearTimeout(recentTimer);
+  recentTimerFor = id;
+  recentTimer = setTimeout(() => {
+    if (currentSkill && currentSkill.id === id) noteRecentSkill(id);
+  }, RECENT_MIN_MS);
+}
+
+// The chain of skills from the top down to the one with this id (or null)
+function findSkillPath(nodes, id, trail) {
+  for (const node of nodes || []) {
+    const here = trail.concat(node);
+    if (node.id === id) return here;
+    const found = findSkillPath(node.children, id, here);
+    if (found) return found;
+  }
+  return null;
+}
+
+function jumpToSkill(id) {
+  const path = findSkillPath(skillTree, id, []);
+  if (!path) return;
+  navigationStack = [makeRoot(), ...path];
+  currentSkill = path[path.length - 1];
+  renderInspector();
+  renderRoadmap();
+}
+
+function buildRecentBlock() {
+  const here = currentSkill ? currentSkill.id : null;
+  const items = [];
+  for (const id of readRecentSkills()) {
+    if (id === here) continue;
+    const path = findSkillPath(skillTree, id, []);
+    if (path) items.push({ id, path });
+    if (items.length >= RECENT_SHOW) break;
+  }
+  if (!items.length) return null;
+
+  const box = document.createElement("details");
+  box.className = "stats-card recent-skills";
+  box.open = here === "root";
+  box.style.cssText = "margin-bottom:12px";
+
+  const summary = document.createElement("summary");
+  summary.textContent = "Recent (" + items.length + ")";
+  summary.style.cssText = "cursor:pointer;font-weight:700";
+  box.appendChild(summary);
+
+  items.forEach((item) => {
+    const row = document.createElement("div");
+    row.className = "recent-skill-item";
+    row.setAttribute("role", "button");
+    row.tabIndex = 0;
+    row.style.cssText = "padding:8px 4px;border-top:1px solid rgba(255,255,255,.08);cursor:pointer";
+
+    const name = document.createElement("div");
+    name.textContent = item.path[item.path.length - 1].name;
+    name.style.cssText = "font-weight:600";
+    row.appendChild(name);
+
+    if (item.path.length > 1) {
+      const where = document.createElement("div");
+      where.textContent = item.path.slice(0, -1).map((n) => n.name).join(" / ");
+      where.style.cssText = "font-size:.8rem;opacity:.65";
+      row.appendChild(where);
+    }
+
+    row.onclick = () => jumpToSkill(item.id);
+    row.onkeydown = (e) => {
+      if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        jumpToSkill(item.id);
+      }
+    };
+    box.appendChild(row);
+  });
+
+  return box;
+}
+
+// =======================
 // ROOT NODE
 // =======================
 
@@ -855,6 +979,9 @@ function renderInspector() {
 
   inspector.innerHTML = "";
 
+  trackRecentSkill();
+  const recentBlock = buildRecentBlock();
+
   // =========================
   // BACK
   // =========================
@@ -869,6 +996,9 @@ function renderInspector() {
 
     inspector.appendChild(back);
   }
+
+  // Recent skills: on a skill page the list sits above the title (closed); on the top page it is open below
+  if (recentBlock && currentSkill.id !== "root") inspector.appendChild(recentBlock);
 
   // =========================
   // TITLE
@@ -888,6 +1018,8 @@ function renderInspector() {
     info.textContent = "Select a skill to view details.";
 
     inspector.appendChild(info);
+
+    if (recentBlock) inspector.appendChild(recentBlock);
 
     return;
   }
