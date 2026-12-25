@@ -35,7 +35,22 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
         boolean loud = intent.getBooleanExtra("loud", false);
         if (name == null || name.isEmpty()) name = "Must do";
         if (kind == null) kind = "start";
-        Log.d(TAG, "alarm fired: kind=" + kind + " name=" + name + " sdk=" + Build.VERSION.SDK_INT);
+        // The Wake Up backup alarm (set when the alarm rang; cancelled when the alert is answered)
+        boolean isRetry = AlarmSound.ACTION_RETRY.equals(intent.getAction());
+        long firstAt = intent.getLongExtra("firstAt", System.currentTimeMillis());
+        Log.d(TAG, "alarm fired: kind=" + kind + " name=" + name + " retry=" + isRetry + " sdk=" + Build.VERSION.SDK_INT);
+
+        if (isRetry) {
+            // Ask for the next backup first, so a crash below can never end the chain early
+            AlarmSound.scheduleRetry(context, questId, name, kind, firstAt);
+            if (MainActivity.isResumedNow()) {
+                // Ascend is on screen, so the alert is up: only make sure it is still ringing
+                if (!AlarmSound.isRinging()) AlarmSound.start(context);
+                Log.d(TAG, "retry: Ascend is on screen, nothing to reopen");
+                return;
+            }
+            Log.d(TAG, "retry: Ascend was swiped away or left, ringing and opening it again");
+        }
 
         String title;
         if (kind.equals("checkin")) {
@@ -67,6 +82,7 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
 
         if (loud) {
             AlarmSound.start(context);
+            if (!isRetry) AlarmSound.scheduleRetry(context, questId, name, kind, System.currentTimeMillis());
         }
 
         Intent open = new Intent(context, MainActivity.class);

@@ -20,6 +20,13 @@ import androidx.core.content.ContextCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
+    // True while Ascend is on screen (between onResume and onPause). The Wake Up backup alarm reads it.
+    private static volatile boolean resumedNow = false;
+
+    public static boolean isResumedNow() {
+        return resumedNow;
+    }
+
     private BroadcastReceiver screenOffReceiver;
     private boolean alarmActive = false;      // an alarm opened the app and its alert is still up
     private boolean alarmWasLocked = false;   // the phone was locked when the alarm fired
@@ -48,6 +55,18 @@ public class MainActivity extends BridgeActivity {
                 this, screenOffReceiver, new IntentFilter(Intent.ACTION_SCREEN_OFF), ContextCompat.RECEIVER_NOT_EXPORTED);
 
         handleAlarmIntent(getIntent());
+    }
+
+    @Override
+    public void onResume() {
+        super.onResume();
+        resumedNow = true;
+    }
+
+    @Override
+    public void onPause() {
+        resumedNow = false;
+        super.onPause();
     }
 
     @Override
