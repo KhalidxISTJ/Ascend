@@ -2076,6 +2076,157 @@ function skillMetaText(skill, parent) {
 
 // One skill row, a dropdown. Closed: tick, name, tags and today's answer. Open: dots, stats,
 // the 3 rating buttons and the tools. mode: "shown" (rating buttons), "more" / "notdue" (Use today), "hidden" (Unhide)
+// ---------- swapping skills: Hide asks who takes its place, Unhide asks who moves out ----------
+const SKILL_HIDE_FOREVER = "9999-12-31";
+
+// A small pop-up with choices. options = [{ value, label, note }], radio buttons, one is picked.
+function askSkillChoice(title, intro, groups, okLabel) {
+  return new Promise((resolve) => {
+    const overlay = skEl("div", "sw-overlay");
+    const card = skEl("div", "sw-card");
+    card.setAttribute("role", "dialog");
+    card.appendChild(skEl("h3", "sw-title", title));
+    if (intro) card.appendChild(skEl("p", "sw-intro", intro));
+    const picked = {};
+    groups.forEach((g, gi) => {
+      card.appendChild(skEl("div", "sw-q", g.question));
+      const list = skEl("div", "sw-list");
+      picked[g.key] = g.options[0].value;
+      g.options.forEach((o, oi) => {
+        const label = skEl("label", "sw-opt");
+        const input = document.createElement("input");
+        input.type = "radio";
+        input.name = "sw-" + gi;
+        input.checked = oi === 0;
+        input.onchange = () => { picked[g.key] = o.value; if (g.onPick) g.onPick(o.value, card); };
+        label.appendChild(input);
+        const text = skEl("span", "sw-opt-text");
+        text.appendChild(skEl("span", "sw-opt-label", o.label));
+        if (o.note) text.appendChild(skEl("span", "sw-opt-note", o.note));
+        label.appendChild(text);
+        list.appendChild(label);
+      });
+      card.appendChild(list);
+      if (g.extraDays) {
+        const wrap = skEl("div", "sw-days");
+        wrap.hidden = true;
+        wrap.id = "swDaysWrap";
+        const num = document.createElement("input");
+        num.type = "number";
+        num.min = "1";
+        num.max = "365";
+        num.value = "7";
+        num.id = "swDays";
+        wrap.appendChild(num);
+        wrap.appendChild(skEl("span", "sw-opt-note", "days (1 to 365)"));
+        card.appendChild(wrap);
+      }
+    });
+    const bar = skEl("div", "sw-bar");
+    const close = (result) => { overlay.remove(); document.removeEventListener("keydown", onKey); resolve(result); };
+    const onKey = (e) => { if (e.key === "Escape") close(null); };
+    document.addEventListener("keydown", onKey);
+    const cancel = skEl("button", "sw-cancel", "Cancel");
+    cancel.type = "button";
+    cancel.onclick = () => close(null);
+    const ok = skEl("button", "sw-ok", okLabel);
+    ok.type = "button";
+    ok.onclick = () => {
+      const days = document.getElementById("swDays");
+      close(Object.assign({}, picked, { days: days ? days.value : "" }));
+    };
+    bar.appendChild(cancel);
+    bar.appendChild(ok);
+    card.appendChild(bar);
+    overlay.appendChild(card);
+    overlay.addEventListener("click", (e) => { if (e.target === overlay) close(null); });
+    document.body.appendChild(overlay);
+  });
+}
+
+function skillHideUntilFor(choice, days) {
+  if (choice === "forever") return SKILL_HIDE_FOREVER;
+  if (choice === "other") {
+    const n = parseHideDays(days);
+    return n ? getHideUntilKey(n) : null;
+  }
+  return getHideUntilKey(Number(choice));
+}
+
+// mode "hide": this skill goes out, you pick who comes in and for how long.
+// mode "unhide": this skill comes back, you pick who moves out of the shown list.
+function openSkillSwapDialog(skill, parent, mode) {
+  const picks = pickSkills(parent);
+  const byId = (id) => getSkillsOf(parent).find((q) => String(q.createdAt) === String(id));
+
+  if (mode === "hide") {
+    const others = picks.more.concat(picks.notDue, picks.hidden).filter((q) => q !== skill);
+    const groups = [];
+    if (others.length) {
+      groups.push({
+        key: "who",
+        question: "Which skill takes its place?",
+        options: [{ value: "", label: "Nobody, pick for me", note: "The next one in line comes in." }].concat(
+          others.map((q) => ({ value: String(q.createdAt), label: q.name, note: isQuestHidden(q) ? "hidden now, it will be shown" : "" })),
+        ),
+      });
+    }
+    groups.push({
+      key: "howLong",
+      question: "Hide it for how long?",
+      options: [
+        { value: "forever", label: "Until I unhide it" },
+        { value: "1", label: "1 day" },
+        { value: "7", label: "7 days" },
+        { value: "other", label: "Other number of days" },
+      ],
+      onPick: (v) => { const w = document.getElementById("swDaysWrap"); if (w) w.hidden = v !== "other"; },
+      extraDays: true,
+    });
+    return askSkillChoice(`Hide "${skill.name}"`, "", groups, "Hide").then((res) => {
+      if (!res) return;
+      const until = skillHideUntilFor(res.howLong, res.days);
+      if (!until) { alert("Please type a whole number from 1 to 365."); return; }
+      skill.hiddenUntil = until;
+      if (res.who) {
+        const incoming = byId(res.who);
+        if (incoming) {
+          incoming.hiddenUntil = "";
+          incoming.pinned = true; // pinned skills fill the slots first, so it really takes the place
+        }
+      }
+      saveQuests();
+      scheduleQuestNotification();
+      renderQuests();
+    });
+  }
+
+  // unhide
+  const shown = picks.shown.filter((q) => q !== skill);
+  const groups = [{
+    key: "out",
+    question: shown.length ? "Which skill moves out to make room?" : "Nothing else is shown.",
+    options: [{ value: "", label: "Nobody, just show it", note: "It comes back when there is room." }].concat(
+      shown.map((q) => ({ value: String(q.createdAt), label: q.name, note: "will be hidden until you unhide it" })),
+    ),
+  }];
+  return askSkillChoice(`Unhide "${skill.name}"`, "", groups, "Unhide").then((res) => {
+    if (!res) return;
+    skill.hiddenUntil = "";
+    if (res.out) {
+      const leaving = byId(res.out);
+      if (leaving) {
+        leaving.hiddenUntil = SKILL_HIDE_FOREVER;
+        leaving.pinned = false;
+      }
+      skill.pinned = true; // so it takes the slot that was just freed
+    }
+    saveQuests();
+    scheduleQuestNotification();
+    renderQuests();
+  });
+}
+
 function createSkillRow(skill, parent, mode) {
   const todayKey = getTodayDateKey();
   const mark = getSkillRating(skill, todayKey);
@@ -2119,11 +2270,11 @@ function createSkillRow(skill, parent, mode) {
     tools.appendChild(skBtn("Use today", () => useSkillToday(parent, skill)));
   }
   if (mode === "hidden") {
-    tools.appendChild(skEl("span", "sk-text", `back ${formatDate(skill.hiddenUntil)}`));
-    tools.appendChild(skBtn("Unhide", () => unhideQuest(skill)));
+    tools.appendChild(skEl("span", "sk-text", skill.hiddenUntil >= SKILL_HIDE_FOREVER ? "hidden until you unhide it" : `back ${formatDate(skill.hiddenUntil)}`));
+    tools.appendChild(skBtn("Unhide", () => openSkillSwapDialog(skill, parent, "unhide")));
   } else {
     tools.appendChild(skBtn(skill.pinned ? "Unpin" : "Pin", () => toggleSkillPin(skill)));
-    tools.appendChild(skBtn("Hide", () => hideQuestPrompt(skill)));
+    tools.appendChild(skBtn("Hide", () => openSkillSwapDialog(skill, parent, "hide")));
   }
   tools.appendChild(skBtn("Edit", () => startEditingQuest(skill)));
   tools.appendChild(skBtn("Delete", () => {
