@@ -387,6 +387,7 @@ function readSavedQuestList() {
 function writeSavedQuestList(list) {
   const user = localStorage.getItem("currentUserEmail");
 
+  if (typeof stampQuestChanges === "function") stampQuestChanges(readSavedQuestList(), list);
   localStorage.setItem(user + "_savedQuests", JSON.stringify(list));
   localStorage.setItem(user + "_savedQuests_modifiedAt", Date.now());
 

@@ -15,6 +15,51 @@ if (versionElement) {
 // ======================
 // PROFILE IMAGE
 // ======================
+// The picture is part of the player data, which is sent with every sync, so it is kept small.
+
+const PICTURE_SIDE = 512;
+const PICTURE_MAX_CHARS = 200000;
+
+// Returns a smaller copy (at most 512 px), or null if it can't be read or would not get smaller
+function shrinkPicture(dataUrl) {
+    return new Promise((resolve) => {
+        const img = new Image();
+        img.onerror = () => resolve(null);
+        img.onload = () => {
+            try {
+                const scale = Math.min(1, PICTURE_SIDE / Math.max(img.naturalWidth, img.naturalHeight));
+                const canvas = document.createElement("canvas");
+                canvas.width = Math.max(1, Math.round(img.naturalWidth * scale));
+                canvas.height = Math.max(1, Math.round(img.naturalHeight * scale));
+                canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+                const out = canvas.toDataURL("image/webp", 0.85);
+                resolve(out.length < dataUrl.length ? out : null);
+            } catch (e) {
+                resolve(null);
+            }
+        };
+        img.src = dataUrl;
+    });
+}
+
+// Once: shrink a big picture that was saved before this existed. The full-size one stays on this device.
+async function shrinkSavedPicture() {
+    loadPlayer();
+    const big = playerData.profileImage;
+    if (!big || big.length <= PICTURE_MAX_CHARS || big.startsWith("data:image/gif")) return;
+    const small = await shrinkPicture(big);
+    if (!small) return;
+    loadPlayer();
+    if (playerData.profileImage !== big) return; // changed meanwhile
+    playerData.profileImage = small;
+    savePlayer();
+    if (profileImage) profileImage.src = small;
+    try { localStorage.setItem(currentUser + "_profileImageBackup", big); } catch (e) { }
+}
+
+if (profileImage && typeof whenSyncReady === "function") {
+    whenSyncReady(() => { if (window.hasPulledSuccessfully) setTimeout(shrinkSavedPicture, 1500); });
+}
 
 if (profileImage && profileImageInput) {
     profileImage.addEventListener("click", function () {
@@ -30,8 +75,13 @@ if (profileImage && profileImageInput) {
 
         const reader = new FileReader();
 
-        reader.onload = function (event) {
-            playerData.profileImage = event.target.result;
+        reader.onload = async function (event) {
+            const small = await shrinkPicture(event.target.result);
+            if (!small && event.target.result.length > PICTURE_MAX_CHARS) {
+                alert("That picture could not be used. Try a JPG or PNG.");
+                return;
+            }
+            playerData.profileImage = small || event.target.result;
 
             savePlayer();
 

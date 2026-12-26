@@ -249,6 +249,8 @@
         "reminderSnoozes",  // pending snoozes from notifications
         "skippedToday",     // today's skip order on Home
         "lastBackupAt",     // when the last backup was made
+        "questDeletes",     // sync notes about deleted quests
+        "profileImageBackup", // the full-size picture, kept on this device only
         "quitTrackers",     // private: stays on this device only
     ]);
 
@@ -412,6 +414,16 @@
 
                 const prefix = currentUser() + "_";
                 const now = Date.now();
+                // Restored quests must win from what other devices still have
+                if (entries.savedQuests) {
+                    const restored = JSON.parse(entries.savedQuests);
+                    let current = [];
+                    try { current = JSON.parse(localStorage.getItem(prefix + "savedQuests")) || []; } catch (e) { }
+                    if (Array.isArray(restored) && Array.isArray(current)) {
+                        stampQuestChanges(current, restored, true);
+                        entries.savedQuests = JSON.stringify(restored);
+                    }
+                }
                 Object.keys(entries).forEach((name) => {
                     localStorage.setItem(prefix + name, entries[name]);
                     localStorage.setItem(prefix + name + "_modifiedAt", now);

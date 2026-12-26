@@ -821,6 +821,8 @@ function formatFocusTime(totalSeconds) {
 
 // Which saved copy the list in memory came from (its modified time)
 let questsLoadedStamp = null;
+// The list as it was when it was last loaded or saved, to see what the person changed since
+let questsBefore = "[]";
 
 function getSavedQuestsStamp() {
   return localStorage.getItem(questUser + "_savedQuests_modifiedAt");
@@ -835,7 +837,8 @@ function saveQuestsDerived() {
     loadQuests();
     return;
   }
-  localStorage.setItem(questUser + "_savedQuests", JSON.stringify(quests));
+  questsBefore = JSON.stringify(quests);
+  localStorage.setItem(questUser + "_savedQuests", questsBefore);
   requestReminderReschedule();
 }
 
@@ -857,9 +860,18 @@ window.addEventListener("storage", (e) => {
 
 // Something the PERSON did
 function saveQuests() {
-  const data = JSON.stringify(quests);
-  localStorage.setItem(questUser + "_savedQuests", data);
-  questsLoadedStamp = String(Date.now());
+  stampQuestChanges(JSON.parse(questsBefore), quests);
+  const stored = getSavedQuestsStamp();
+  if (questsLoadedStamp !== null && stored !== questsLoadedStamp) {
+    // A sync or another tab saved a newer list since this one was loaded: keep both sides' changes
+    try {
+      const other = JSON.parse(localStorage.getItem(questUser + "_savedQuests") || "[]");
+      quests = mergeQuestLists(other, quests, readQuestDeletes());
+    } catch (e) { }
+  }
+  questsBefore = JSON.stringify(quests);
+  localStorage.setItem(questUser + "_savedQuests", questsBefore);
+  questsLoadedStamp = String(Math.max(Date.now(), (Number(stored) || 0) + 1));
   localStorage.setItem(questUser + "_savedQuests_modifiedAt", questsLoadedStamp);
   syncPush();
   requestReminderReschedule();
@@ -914,11 +926,14 @@ function loadQuests() {
       return !(item.completed && item.recurring !== "weekly" && item.recurring !== "daily" && item.recurring !== "custom" && !item.adaptive && doneOn < todayString);
     });
 
-    localStorage.setItem(questUser + "_savedQuests", JSON.stringify(quests));
+    questsBefore = JSON.stringify(quests);
+    localStorage.setItem(questUser + "_savedQuests", questsBefore);
     // This filter never marks the list as newer: every device drops old finished quests by itself.
     questsLoadedStamp = getSavedQuestsStamp();
   } else {
     quests = [];
+    questsBefore = "[]";
+    questsLoadedStamp = getSavedQuestsStamp();
   }
 
 
@@ -1007,7 +1022,8 @@ function migrateQuests() {
   }
 
   if (anyChanged) {
-    localStorage.setItem(questUser + "_savedQuests", JSON.stringify(quests));
+    questsBefore = JSON.stringify(quests);
+    localStorage.setItem(questUser + "_savedQuests", questsBefore);
     questsLoadedStamp = bumpQuestsStampSoftly();
     syncPush();
     requestReminderReschedule();
@@ -2811,6 +2827,13 @@ if (addQuestBtn) {
       return;
     }
 
+    // A sync may have reloaded the list while the maker was open: edit the quest that is in it now
+    if (editingQuest && !quests.includes(editingQuest)) {
+      const current = quests.find((q) => q.createdAt === editingQuest.createdAt);
+      if (current) editingQuest = current;
+      else quests.push(editingQuest); // deleted elsewhere while he was editing it: his edit keeps it
+    }
+
     const newQuest = createQuestObject();
 
     if (editingQuest) {
@@ -3604,7 +3627,8 @@ function runDailyReset() {
     }
 
     // === CANCELLED TODAY RESET (applies to every quest) ===
-    if (quest.cancelledToday === true) {
+    // (but keep one cancelled today on another device)
+    if (quest.cancelledToday === true && !(quest.mAt && getDateString(new Date(quest.mAt)) === today)) {
       quest.cancelledToday = false;
       changed = true;
       console.log(`🔄 Reset cancelledToday: ${quest.name}`);

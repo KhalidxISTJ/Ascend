@@ -29,9 +29,11 @@ function loadQuests() {
     const todayString = `${year}-${month}-${day}`
     if (saved) {
         quests = JSON.parse(saved).filter(item => {
-            return !(item.completed && item.recurring !== "weekly" && item.recurring !== "daily" && item.dueDate < todayString)
+            // Same rule as quests.js. Only for showing: this page must never save the list, or
+            // finished adaptive and "every X days" quests that come back later would be deleted.
+            const doneOn = item.completedOn || item.dueDate || ""
+            return !(item.completed && item.recurring !== "weekly" && item.recurring !== "daily" && item.recurring !== "custom" && !item.adaptive && doneOn < todayString)
         })
-        localStorage.setItem(user + "_savedQuests", JSON.stringify(quests))
     }
 }
 

@@ -16,6 +16,9 @@ const ASCEND_VERSION = {
           items: [
             "A laptop tab left open overnight can no longer undo quests you completed on your phone.",
             "Two open devices no longer make each other reload over and over.",
+            "Quests sync one by one: ticking different quests on two devices at the same time keeps both.",
+            "Editing a quest while a sync comes in no longer loses the edit.",
+            "Your profile picture is stored smaller, so syncing is lighter.",
             "Weekly quests now keep their streak on the days they do not run.",
           ],
         },

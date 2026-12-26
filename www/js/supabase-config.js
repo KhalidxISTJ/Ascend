@@ -38,6 +38,7 @@ if (googleSignINBtn) {
 
 // ---- SYNC LOGIC ----
 const SYNC_FEATURES = {
+    questDeletes: 'questDeletes', // must stay above quests (see applyRemoteData)
     quests: 'savedQuests',
     skillTree: 'skillTree',
     codexDecks: 'deckList',
@@ -139,6 +140,124 @@ function sameSyncValue(a, b) {
     return JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
 }
 
+// ---- quests are synced one by one ----
+// Every quest the person changes gets mAt (the time of that change), and a deleted quest leaves a
+// note in questDeletes { id: time }. When two devices both changed the list, each quest is taken
+// from the device that changed it last, instead of one whole list replacing the other.
+
+function questKey(quest, doubles) {
+    const id = String(quest.createdAt);
+    return doubles.has(id) ? id + '|' + quest.name : id; // some old quests share the same id
+}
+
+function findDoubleIds(...lists) {
+    const doubles = new Set();
+    lists.forEach((list) => {
+        const seen = new Set();
+        list.forEach((q) => {
+            const id = String(q.createdAt);
+            if (seen.has(id)) doubles.add(id);
+            seen.add(id);
+        });
+    });
+    return doubles;
+}
+
+// A finished one-time quest from an earlier day: every device drops these by itself
+function isOldFinishedQuest(quest, todayKey) {
+    const doneOn = quest.completedOn || quest.dueDate || '';
+    return !!quest.completed && !['weekly', 'daily', 'custom'].includes(quest.recurring) && !quest.adaptive && doneOn < todayKey;
+}
+
+function syncTodayKey() {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+}
+
+function readQuestDeletes() {
+    const map = safeParse(localStorage.getItem(getPrefix() + 'questDeletes') || '{}');
+    return map && typeof map === 'object' && !Array.isArray(map) ? map : {};
+}
+
+// Call before saving something the PERSON did. oldList = the list before, newList = after.
+// Marks what changed and notes what was deleted. all = true marks every quest (restore a backup).
+function stampQuestChanges(oldList, newList, all) {
+    const now = Date.now();
+    const doubles = findDoubleIds(oldList, newList);
+    const before = new Map(oldList.map((q) => [questKey(q, doubles), q]));
+    const deletes = readQuestDeletes();
+    newList.forEach((q) => {
+        const key = questKey(q, doubles);
+        const old = before.get(key);
+        before.delete(key);
+        if (old && !all && sameSyncValue({ ...old, mAt: 0 }, { ...q, mAt: 0 })) return;
+        q.mAt = Math.max(now, (Number(old && old.mAt) || 0) + 1, (Number(deletes[key]) || 0) + 1);
+    });
+    const today = syncTodayKey();
+    const gone = [...before].filter(([, q]) => !isOldFinishedQuest(q, today));
+    if (gone.length) {
+        gone.forEach(([key, q]) => { deletes[key] = Math.max(now, (Number(q.mAt) || 0) + 1); });
+        Object.keys(deletes).forEach((key) => { if (deletes[key] < now - 90 * 86400000) delete deletes[key]; });
+        localStorage.setItem(getPrefix() + 'questDeletes', JSON.stringify(deletes));
+        localStorage.setItem(getPrefix() + 'questDeletes_modifiedAt', String(now));
+    }
+}
+
+// One list out of two. newer = the list that was saved last: it decides ties, the order, and
+// quests from before this feature (they have no mAt).
+function mergeQuestLists(newer, older, deletes) {
+    const doubles = findDoubleIds(newer, older);
+    const today = syncTodayKey();
+    const rest = new Map(older.map((q) => [questKey(q, doubles), q]));
+    const merged = [];
+    const keep = (q, key) => {
+        if (key in deletes && Number(deletes[key]) >= (Number(q.mAt) || 0)) return;
+        if (!isOldFinishedQuest(q, today)) merged.push(q);
+    };
+    newer.forEach((q) => {
+        const key = questKey(q, doubles);
+        const other = rest.get(key);
+        rest.delete(key);
+        keep(other && (Number(other.mAt) || 0) > (Number(q.mAt) || 0) ? other : q, key);
+    });
+    rest.forEach((q, key) => { if (Number(q.mAt)) keep(q, key); });
+    return merged;
+}
+
+// Combines the cloud's quests with the ones here. Returns true when the list here changed.
+function applyRemoteQuests(bundle, prefix) {
+    const deletesHere = readQuestDeletes();
+    const deletesThere = bundle.questDeletes && typeof bundle.questDeletes === 'object' ? bundle.questDeletes : {};
+    const deletes = { ...deletesThere };
+    Object.keys(deletesHere).forEach((k) => { deletes[k] = Math.max(Number(deletes[k]) || 0, Number(deletesHere[k]) || 0); });
+    if (Object.keys(deletes).length) {
+        const here = parseInt(localStorage.getItem(prefix + 'questDeletes_modifiedAt') || '0', 10);
+        const there = bundle.questDeletes_modifiedAt || 0;
+        const stamp = sameSyncValue(deletes, deletesThere) ? there : sameSyncValue(deletes, deletesHere) && here > there ? here : Math.max(here, there) + 1;
+        localStorage.setItem(prefix + 'questDeletes', JSON.stringify(deletes));
+        localStorage.setItem(prefix + 'questDeletes_modifiedAt', String(stamp));
+    }
+
+    if (!Array.isArray(bundle.quests)) return false;
+    const raw = localStorage.getItem(prefix + 'savedQuests');
+    const here = raw === null ? null : safeParse(raw);
+    const stampHere = parseInt(localStorage.getItem(prefix + 'savedQuests_modifiedAt') || '0', 10);
+    const stampThere = bundle.quests_modifiedAt || 0;
+    if (Array.isArray(here) && stampHere === stampThere) return false;
+
+    const merged = !Array.isArray(here) ? bundle.quests
+        : stampThere > stampHere ? mergeQuestLists(bundle.quests, here, deletes)
+        : mergeQuestLists(here, bundle.quests, deletes);
+    const sameAsHere = Array.isArray(here) && sameSyncValue(merged, here);
+    let stamp;
+    if (sameSyncValue(merged, bundle.quests)) stamp = Math.max(stampThere, stampHere); // nothing of ours is missing there
+    else if (sameAsHere && stampHere > stampThere) return false;                       // nothing of theirs is missing here
+    else stamp = Math.max(stampHere, stampThere) + 1;                                  // a mix: the cloud needs it too
+    if (!sameAsHere) localStorage.setItem(prefix + 'savedQuests', JSON.stringify(merged));
+    localStorage.setItem(prefix + 'savedQuests_modifiedAt', String(stamp));
+    return !sameAsHere;
+}
+
 function applyRemoteData(bundle) {
     if (!bundle || typeof bundle !== 'object') { return []; }
     if (bundle.username) {
@@ -147,7 +266,10 @@ function applyRemoteData(bundle) {
     const prefix = getPrefix();
     const changedLabels = [];
 
+    if (applyRemoteQuests(bundle, prefix)) changedLabels.push('quests');
+
     for (const [label, key] of Object.entries(SYNC_FEATURES)) {
+        if (label === 'quests' || label === 'questDeletes') continue; // done above, one by one
         if (bundle[label] !== undefined && bundle[label] !== null) {
             const remoteModified = bundle[label + '_modifiedAt'] || 0;
             const localModifiedRaw = localStorage.getItem(prefix + key + '_modifiedAt');
