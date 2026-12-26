@@ -40,6 +40,10 @@
     background: linear-gradient(145deg, #f97316, #9a3412);
 }
 
+.misc-icon-quit {
+    background: linear-gradient(145deg, #14b8a6, #115e59);
+}
+
 .misc-tile:active .misc-icon {
     transform: scale(0.92);
 }

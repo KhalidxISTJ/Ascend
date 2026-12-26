@@ -188,6 +188,11 @@
               </div>
               <div id="repeatError" class="wizard-error" hidden></div>
               <label class="check-row" for="questStreakEnabled"><input type="checkbox" id="questStreakEnabled"><span>🔥 Track a streak <small>(daily or weekly quests)</small></span></label>
+              <label class="check-row" for="questHabit"><input type="checkbox" id="questHabit"><span>🌱 Build it as a habit <small>(daily or weekly quests: a goal of days in a row)</small></span></label>
+              <div id="habitTargetRow" hidden>
+                <label for="questHabitTarget">How many days in a row?</label>
+                <input type="number" id="questHabitTarget" min="1" max="1000" value="66">
+              </div>
               <label class="check-row" for="questAdaptive"><input type="checkbox" id="questAdaptive"><span>🧠 Adaptive <small>(spaced repetition: the next time depends on how it went)</small></span></label>
             </div>
 

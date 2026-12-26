@@ -125,6 +125,20 @@ function mergeBundles(local, remote) {
     return merged;
 }
 
+// Same content, whatever order the keys are in (the database may reorder them)
+function sameSyncValue(a, b) {
+    const tidy = (v) => {
+        if (Array.isArray(v)) return v.map(tidy);
+        if (v && typeof v === 'object') {
+            const out = {};
+            Object.keys(v).sort().forEach((k) => { out[k] = tidy(v[k]); });
+            return out;
+        }
+        return v;
+    };
+    return JSON.stringify(tidy(a)) === JSON.stringify(tidy(b));
+}
+
 function applyRemoteData(bundle) {
     if (!bundle || typeof bundle !== 'object') { return []; }
     if (bundle.username) {
@@ -141,6 +155,21 @@ function applyRemoteData(bundle) {
             const localHasValue = localStorage.getItem(prefix + key) !== null;
 
             const value = bundle[label];
+
+            // "Today's reset is done" only counts together with the quests it was done on. If this
+            // device holds newer quests than the cloud, it still has to reset those itself.
+            if (label === 'lastResetDate' && localHasValue) {
+                const questsHere = parseInt(localStorage.getItem(prefix + SYNC_FEATURES.quests + '_modifiedAt') || '0', 10);
+                if (questsHere > (bundle.quests_modifiedAt || 0)) continue;
+            }
+
+            // Newer stamp but the same content: take the stamp, nothing to redraw or reload
+            if (remoteModified > localModified && localHasValue &&
+                sameSyncValue(safeParse(localStorage.getItem(prefix + key)), value)) {
+                localStorage.setItem(prefix + key + '_modifiedAt', String(remoteModified));
+                continue;
+            }
+
             // Newer cloud wins. Also load it if this device has never had this feature at all.
             if (remoteModified > localModified || !localHasValue) {
                 changedLabels.push(label);
@@ -447,6 +476,20 @@ window.addEventListener('online', () => {
     refreshFromCloud(false);
 });
 
+// A laptop that slept, or a tab left open for hours, can miss the live updates. When the
+// clock jumps (it slept), or every 3 minutes while on screen, check the cloud again.
+let lastSyncTick = Date.now();
+let lastSyncCheck = Date.now();
+setInterval(() => {
+    const now = Date.now();
+    const slept = now - lastSyncTick > 60000;
+    lastSyncTick = now;
+    if (slept || (document.visibilityState === 'visible' && now - lastSyncCheck > 180000)) {
+        lastSyncCheck = now;
+        refreshFromCloud(true);
+    }
+}, 5000);
+
 // Realtime: when the cloud row changes, refetch it. We refetch instead of reading
 // the event payload because the row is large and realtime payloads can be truncated.
 let realtimeChannel = null;
@@ -550,6 +593,7 @@ function scheduleDataReload() {
 document.addEventListener("dataPulled", (e) => {
     // Quests, Codex and anything registered as live refresh themselves
     const handled = Array.from(window.ascendLiveLabels);
+    handled.push("lastResetDate"); // only bookkeeping, nothing on screen shows it
     if (document.getElementById("questList")) handled.push("quests");
     if (document.getElementById("deck-list")) handled.push("codexDecks");
     const needsReload = e.detail.changed.some((label) => !handled.includes(label));

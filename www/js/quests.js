@@ -217,11 +217,9 @@ async function updatePrayerQuests() {
   });
 
   if (updated) {
+    // Worked out by the app, not changed by the person: keep it on this device and do not mark it
+    // as newer. Two devices can get slightly different times (location), and used to fight over them.
     localStorage.setItem(questUser + "_savedQuests", JSON.stringify(quests));
-    localStorage.setItem(questUser + "_savedQuests_modifiedAt", Date.now());
-    if (typeof syncPush === "function") {
-      syncPush();
-    }
     loadQuests();
     resolveChainedQuests(); // prayer times moved, so quests chained to them move too
     renderQuests();
@@ -821,10 +819,48 @@ function formatFocusTime(totalSeconds) {
   return `${Math.floor(mins / 60)}h ${String(mins % 60).padStart(2, "0")}m`;
 }
 
+// Which saved copy the list in memory came from (its modified time)
+let questsLoadedStamp = null;
+
+function getSavedQuestsStamp() {
+  return localStorage.getItem(questUser + "_savedQuests_modifiedAt");
+}
+
+// For things the APP works out by itself (prayer times, chained times, wake-up time, order,
+// "due again"). Every device works these out on its own, so they are kept on this device and are
+// NOT marked as newer: otherwise a tab left open overnight would overwrite what was really done
+// on the phone. If another tab or a sync saved a newer list meanwhile, use that one instead.
+function saveQuestsDerived() {
+  if (getSavedQuestsStamp() !== questsLoadedStamp) {
+    loadQuests();
+    return;
+  }
+  localStorage.setItem(questUser + "_savedQuests", JSON.stringify(quests));
+  requestReminderReschedule();
+}
+
+// For automatic changes that do have to reach the cloud (new-day reset, filling in new fields):
+// one step newer than the copy they were made from, so anything a person really did still wins.
+function bumpQuestsStampSoftly() {
+  const stamp = String((Number(getSavedQuestsStamp()) || 0) + 1);
+  localStorage.setItem(questUser + "_savedQuests_modifiedAt", stamp);
+  return stamp;
+}
+
+// Another tab of Ascend saved the quests: use that list here too
+window.addEventListener("storage", (e) => {
+  if (e.key !== questUser + "_savedQuests" || !e.newValue) return;
+  loadQuests();
+  renderQuests();
+  window.dispatchEvent(new Event("questStateChanged"));
+});
+
+// Something the PERSON did
 function saveQuests() {
   const data = JSON.stringify(quests);
   localStorage.setItem(questUser + "_savedQuests", data);
-  localStorage.setItem(questUser + "_savedQuests_modifiedAt", Date.now());
+  questsLoadedStamp = String(Date.now());
+  localStorage.setItem(questUser + "_savedQuests_modifiedAt", questsLoadedStamp);
   syncPush();
   requestReminderReschedule();
 }
@@ -872,7 +908,6 @@ function loadQuests() {
     // 2. Filter out the dead quests
     // 3. Save the cleaned list back to localStorage
     const parsed = JSON.parse(saved);
-    const beforeCount = parsed.length;
     quests = parsed.filter((item) => {
       // Use the day it was completed. Old quests without completedOn fall back to the due date.
       const doneOn = item.completedOn || item.dueDate || "";
@@ -880,16 +915,8 @@ function loadQuests() {
     });
 
     localStorage.setItem(questUser + "_savedQuests", JSON.stringify(quests));
-    // Only bump modifiedAt (and sync) when this filter actually removed
-    // something — otherwise every routine loadQuests() call would stamp a
-    // new modifiedAt on unchanged data and make every other device's pull
-    // think local just "won" for no reason.
-    if (quests.length !== beforeCount) {
-      localStorage.setItem(questUser + "_savedQuests_modifiedAt", Date.now());
-      if (typeof syncPush === "function") {
-        syncPush();
-      }
-    }
+    // This filter never marks the list as newer: every device drops old finished quests by itself.
+    questsLoadedStamp = getSavedQuestsStamp();
   } else {
     quests = [];
   }
@@ -980,7 +1007,10 @@ function migrateQuests() {
   }
 
   if (anyChanged) {
-    saveQuests();
+    localStorage.setItem(questUser + "_savedQuests", JSON.stringify(quests));
+    questsLoadedStamp = bumpQuestsStampSoftly();
+    syncPush();
+    requestReminderReschedule();
   }
 }
 
@@ -1889,6 +1919,7 @@ function createQuestElement(quest) {
   li.appendChild(title);
   if ((recurring === "daily" || recurring === "weekly") && streakEnabled) {
     li.appendChild(createStreakGrid(quest))
+    if (Number(quest.habitTarget) > 0) li.appendChild(createHabitBox(quest))
   }
   if (!isSkill(quest)) {
     const skillsBox = createSkillsBox(quest);
@@ -1973,6 +2004,17 @@ function pickSkills(parent) {
     if (rank(a) === 3) return String(a.skillNextDue || "").localeCompare(String(b.skillNextDue || ""));
     return Number(a.createdAt) - Number(b.createdAt);
   });
+  // Order he set with the arrows (skillOrder = list of ids). Pinned and "Use today" skills still get
+  // a slot first; the arrows decide who gets the other slots and the order on screen.
+  const order = Array.isArray(parent.skillOrder) ? parent.skillOrder.map(String) : null;
+  const place = (q) => { const i = order.indexOf(String(q.createdAt)); return i === -1 ? 9999 : i; };
+  if (order) {
+    const tier = (q) => Math.min(rank(q), 2);
+    candidates.sort((a, b) => tier(a) - tier(b) || place(a) - place(b));
+    const n = getSkillSlots(parent);
+    const top = candidates.splice(0, n).sort((a, b) => place(a) - place(b));
+    candidates.unshift(...top);
+  }
   const slots = getSkillSlots(parent);
   return {
     shown: candidates.slice(0, slots),
@@ -2015,6 +2057,19 @@ function useSkillToday(parent, skill) {
   const current = parent.skillUseToday && parent.skillUseToday.date === todayKey ? parent.skillUseToday.ids : [];
   const id = String(skill.createdAt);
   parent.skillUseToday = { date: todayKey, ids: current.map(String).includes(id) ? current : current.concat(id) };
+  saveQuests();
+  renderQuests();
+}
+
+// ▲ / ▼ on a skill: swap it with the one above or below it, as they are shown now
+function moveSkill(parent, skill, direction) {
+  const { shown, more, notDue, hidden } = pickSkills(parent);
+  const ids = [...shown, ...more, ...notDue, ...hidden].map((q) => String(q.createdAt));
+  const from = ids.indexOf(String(skill.createdAt));
+  const to = from + direction;
+  if (from < 0 || to < 0 || to >= shown.length + more.length) return;
+  [ids[from], ids[to]] = [ids[to], ids[from]];
+  parent.skillOrder = ids;
   saveQuests();
   renderQuests();
 }
@@ -2273,6 +2328,18 @@ function createSkillRow(skill, parent, mode) {
     tools.appendChild(skEl("span", "sk-text", skill.hiddenUntil >= SKILL_HIDE_FOREVER ? "hidden until you unhide it" : `back ${formatDate(skill.hiddenUntil)}`));
     tools.appendChild(skBtn("Unhide", () => openSkillSwapDialog(skill, parent, "unhide")));
   } else {
+    if (mode === "shown" || mode === "more") {
+      const { shown, more } = pickSkills(parent);
+      const line = [...shown, ...more];
+      const at = line.indexOf(skill);
+      [["▲", -1, "Move up", at <= 0], ["▼", 1, "Move down", at === line.length - 1]].forEach(([sign, dir, label, off]) => {
+        const b = skBtn(sign, () => moveSkill(parent, skill, dir), "sk-small sk-move");
+        b.setAttribute("aria-label", `${label}: ${skill.name}`);
+        b.title = label;
+        b.disabled = off;
+        tools.appendChild(b);
+      });
+    }
     tools.appendChild(skBtn(skill.pinned ? "Unpin" : "Pin", () => toggleSkillPin(skill)));
     tools.appendChild(skBtn("Hide", () => openSkillSwapDialog(skill, parent, "hide")));
   }
@@ -2347,15 +2414,94 @@ function createStreakGrid(quest) {
 
   return container
 }
+// Days in a row, counting only the days the quest runs on (a Mon/Wed quest is not broken by Tuesday)
 function getCurrentStreak(quest) {
-  if (!quest.history) return 0
-  let streak = 0
-  let i = quest.history[getDaysAgoString(0)] === true ? 0 : 1
-  while (quest.history[getDaysAgoString(i)] === true) {
-    streak++
-    i++
+  return getStreakInfo(quest).current
+}
+
+// { current, best, graceLeft, target }. A habit has a target (habitTarget, for example 66 days).
+// A missed day sets the streak back to 0. One exception: for targets of 14 days or more, one miss
+// is forgiven while the streak is still under half the target. Today is never a miss yet.
+function getStreakInfo(quest) {
+  const history = quest.history || {}
+  const target = Math.max(0, Math.floor(Number(quest.habitTarget)) || 0)
+  const hasGrace = target >= 14
+  const keys = Object.keys(history).filter((k) => history[k] === true && /^\d{4}-\d{2}-\d{2}$/.test(k)).sort()
+  const todayKey = getTodayDateKey()
+  let current = 0
+  let best = 0
+  let graceUsed = false
+  if (keys.length) {
+    const day = parseDateKey(keys[0])
+    for (let guard = 0; guard < 4000; guard++) {
+      const key = getDateString(day)
+      if (key > todayKey) break
+      if (history[key] === true) {
+        current++
+        if (current > best) best = current
+      } else if (key !== todayKey && questRunsOnDate(quest, day, 1)) {
+        if (hasGrace && current > 0 && !graceUsed && current * 2 < target) {
+          graceUsed = true
+        } else {
+          current = 0
+          graceUsed = false
+        }
+      }
+      day.setDate(day.getDate() + 1)
+    }
   }
-  return streak
+  return { current, best, target, graceLeft: hasGrace && !graceUsed && current * 2 < target }
+}
+
+function createHabitBox(quest) {
+  const { current, best, target, graceLeft } = getStreakInfo(quest)
+  const box = document.createElement("div")
+  box.className = "habit-box"
+  const top = document.createElement("div")
+  top.className = "habit-top"
+  const built = best >= target
+  const label = document.createElement("strong")
+  label.textContent = `${built ? "🌳 Habit built" : "🌱 Habit"}: ${current}/${target}`
+  const right = document.createElement("span")
+  right.textContent = `Best ${best}${graceLeft && current > 0 ? " · 1 miss allowed" : ""}`
+  top.append(label, right)
+  const bar = document.createElement("div")
+  bar.className = "habit-bar"
+  bar.setAttribute("role", "progressbar")
+  bar.setAttribute("aria-valuemin", "0")
+  bar.setAttribute("aria-valuemax", String(target))
+  bar.setAttribute("aria-valuenow", String(Math.min(current, target)))
+  const fill = document.createElement("div")
+  fill.style.width = Math.min(100, (current / target) * 100) + "%"
+  bar.appendChild(fill)
+  box.append(top, bar)
+  return box
+}
+
+// ---- habit goal in the quest maker (step 4) ----
+const questHabitElement = document.getElementById("questHabit");
+const questHabitTargetElement = document.getElementById("questHabitTarget");
+const habitTargetRow = document.getElementById("habitTargetRow");
+
+function readHabitTarget() {
+  if (!questHabitElement || !questHabitElement.checked) return 0;
+  if (questRecurringElement.value !== "daily" && questRecurringElement.value !== "weekly") return 0;
+  const n = Math.floor(Number(questHabitTargetElement.value));
+  return n >= 1 ? Math.min(n, 1000) : 66;
+}
+
+function fillHabitForm(target) {
+  if (!questHabitElement) return;
+  const n = Math.floor(Number(target)) || 0;
+  questHabitElement.checked = n > 0;
+  questHabitTargetElement.value = n > 0 ? n : 66;
+  habitTargetRow.hidden = !questHabitElement.checked;
+}
+
+if (questHabitElement) {
+  questHabitElement.addEventListener("change", () => {
+    habitTargetRow.hidden = !questHabitElement.checked;
+  });
 }
 
 // =====================
@@ -2414,7 +2560,9 @@ function createQuestObject() {
     isPrayer: isEditing ? editingQuest.isPrayer : false,
     prayerType: isEditing ? editingQuest.prayerType : null,
     color: isEditing ? editingQuest.color : randomColor,
-    streakEnabled: questStreakEnabledElement ? questStreakEnabledElement.checked : false,
+    streakEnabled: (questStreakEnabledElement ? questStreakEnabledElement.checked : false) || readHabitTarget() > 0,
+    habitTarget: readHabitTarget(),
+    skillOrder: isEditing && Array.isArray(editingQuest.skillOrder) ? editingQuest.skillOrder : null,
     adaptive: questAdaptiveElement ? questAdaptiveElement.checked : false,
     notes: questNotesElement ? questNotesElement.value.trim() : "",
     interval: isEditing ? editingQuest.interval : 0,
@@ -2469,6 +2617,7 @@ function applySkillFields(obj) {
   obj.remindInQuiet = false;
   obj.adaptive = false;
   obj.streakEnabled = true;
+  obj.habitTarget = 0;
   return obj;
 }
 
@@ -2524,6 +2673,7 @@ function resetQuestForm() {
     addQuestBtn.textContent = "Finish";
   }
   if (questStreakEnabledElement) questStreakEnabledElement.checked = false;
+  fillHabitForm(0);
   if (questAdaptiveElement) questAdaptiveElement.checked = false;
   if (questRemindInQuietElement) questRemindInQuietElement.checked = false;
   if (questMustDoElement) questMustDoElement.checked = false;
@@ -2610,6 +2760,7 @@ function startEditingQuest(quest) {
   }
   showStep(currentStep);
   if (questStreakEnabledElement) questStreakEnabledElement.checked = !!quest.streakEnabled;
+  fillHabitForm(quest.habitTarget);
   if (questAdaptiveElement) questAdaptiveElement.checked = !!quest.adaptive;
   if (questRemindInQuietElement) questRemindInQuietElement.checked = !!quest.remindInQuiet;
   if (questMustDoElement) questMustDoElement.checked = !!quest.mustDo;
@@ -3150,7 +3301,7 @@ function resolveChainedQuests() {
   }
 
   if (changed) {
-    saveQuests();
+    saveQuestsDerived();
     if (typeof renderQuests === "function") renderQuests();
   }
   return changed;
@@ -3306,7 +3457,7 @@ function reviveDueQuests() {
     }
   }
   if (changed) {
-    saveQuests();
+    saveQuestsDerived();
     renderQuests();
   }
 }
@@ -3462,7 +3613,7 @@ function runDailyReset() {
 
   if (changed) {
     localStorage.setItem(questUser + "_savedQuests", JSON.stringify(savedList));
-    localStorage.setItem(questUser + "_savedQuests_modifiedAt", Date.now());
+    bumpQuestsStampSoftly();
     console.log("✅ Quests reset for new day");
   }
 
@@ -3497,7 +3648,7 @@ function updateQuestOrder() {
     }
   });
   if (changed) {
-    saveQuests();
+    saveQuestsDerived();
   }
 }
 
@@ -4047,7 +4198,8 @@ function updateReviewSummary() {
     repeatText = days.length ? "Weekly on " + days.join(", ") : "Weekly (on the due date's weekday)"
   }
   const flags = []
-  if (questStreakEnabledElement.checked) flags.push("🔥 Streak")
+  if (readHabitTarget() > 0) flags.push(`🌱 Habit: ${readHabitTarget()} days in a row`)
+  else if (questStreakEnabledElement.checked) flags.push("🔥 Streak")
   if (questAdaptiveElement && questAdaptiveElement.checked) flags.push("🧠 Adaptive")
   if (questRemindInQuietElement && questRemindInQuietElement.checked) flags.push("🔔 Reminds in quiet hours")
 

@@ -1250,3 +1250,42 @@ h3 {
   color: #fff;
   border: 1px solid #6366f1;
 }
+
+/* ===== Habit goal on a quest card ===== */
+.habit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #1c1c1c;
+  font-size: 0.85rem;
+}
+
+.habit-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.habit-bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #d8d8d8;
+  overflow: hidden;
+}
+
+.habit-bar > div {
+  height: 100%;
+  border-radius: 999px;
+  background: #3fa34d;
+}
+
+/* Up / down buttons on a focus skill */
+.sk-move {
+  min-width: 34px;
+}
+
+.sk-move:disabled {
+  opacity: 0.35;
+  cursor: default;
+}

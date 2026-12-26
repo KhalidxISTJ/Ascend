@@ -7,6 +7,30 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.2.0 Alpha",
+      date: "2026-12-25",
+      summary: "Quests no longer reset by themselves, a stricter morning alarm, habits and a quit tracker.",
+      sections: [
+        {
+          title: "Fixed",
+          items: [
+            "A laptop tab left open overnight can no longer undo quests you completed on your phone.",
+            "Two open devices no longer make each other reload over and over.",
+            "Weekly quests now keep their streak on the days they do not run.",
+          ],
+        },
+        {
+          title: "New",
+          items: [
+            "Morning alarm: the get-out-of-bed alert can only be ended by scanning your code. Tapping Scan gives you 3 quiet minutes to walk to it.",
+            "Habits: set a goal of days in a row (66 by default) in step 4 of the quest maker.",
+            "Skills: up and down buttons to set their order.",
+            "Quit tracker in Misc. Private, stays on this device.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.1.0 Alpha",
       date: "2026-11-24",
       summary: "Quests page overhaul, reminders you can control, and new Codex review settings.",

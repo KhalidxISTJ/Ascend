@@ -12,6 +12,9 @@ const MUSTDO_CHECKIN_MINUTES = 5;
 const MUSTDO_DEFAULT_GRACE_MINUTES = 15; // wait this long after quiet hours end
 const MUSTDO_TICK_MS = 5000;
 
+const MUSTDO_WALK_MINUTES = 3; // quiet time to walk to the code after tapping Scan
+
+let mustDoScanning = false; // the scanner is open on top of the alert
 let mustDoOverlay = null;
 let mustDoShownId = null; // createdAt of the quest on screen
 let mustDoShownMode = null; // "alert" or "checkin"
@@ -124,6 +127,7 @@ function pickMustDoToShow(now) {
     const rec = map[quest.createdAt];
     if (rec) {
       if (rec.snoozedUntil > nowMs) continue; // snoozed
+      if (mustDoNeedsProof(quest)) return { quest, mode: "alert" }; // only scanning ends this one
       if (rec.okUntil > nowMs) continue; // said "Yes, still doing it"
       if (rec.startedAt && rec.checkAt > nowMs) continue; // waiting for the 5-minute check
       if (rec.startedAt && rec.checkAt <= nowMs) return { quest, mode: "checkin" };
@@ -131,6 +135,11 @@ function pickMustDoToShow(now) {
     return { quest, mode: "alert" };
   }
   return null;
+}
+
+// The "get out of bed" quest of the Sleep rhythm, when a code to scan is set up
+function mustDoNeedsProof(quest) {
+  return typeof window.sleepRhythmNeedsProof === "function" && window.sleepRhythmNeedsProof(quest);
 }
 
 // ---- the screen ----
@@ -199,13 +208,17 @@ function showMustDoScreen(quest, mode) {
       left > 0
         ? `<button class="md-snooze" data-action="snooze">Snooze ${MUSTDO_SNOOZE_MINUTES} min (${left} left)</button>`
         : `<div class="md-note">No snoozes left. Just start.</div>`;
+    const startButton = mustDoNeedsProof(quest)
+      ? `<button class="md-start" data-action="scan">Scan the code</button>
+        <div class="md-note">Quiet for ${MUSTDO_WALK_MINUTES} minutes while you walk to it. It rings again until you scan it.</div>`
+      : `<button class="md-start" data-action="start">Start now</button>`;
     overlay.innerHTML = `
       <div class="md-box">
         <div class="md-tag">⚠️ Must do</div>
         <div class="md-name">${escapeQuestText(quest.name)}</div>
         <div class="md-time">${time}</div>
         ${action ? `<div class="md-label">Your first small action</div><div class="md-action">${action}</div>` : ""}
-        <button class="md-start" data-action="start">Start now</button>
+        ${startButton}
         ${snoozeButton}
       </div>`;
   }
@@ -281,6 +294,25 @@ function handleMustDoAction(action) {
   const map = readMustDoState();
   const rec = getMustDoRecord(map, quest);
 
+  if (action === "scan") {
+    // Quiet for a few minutes, and the next ring is set BEFORE the camera opens: closing or
+    // swiping away the app now does not get rid of the alarm.
+    rec.snoozedUntil = nowMs + MUSTDO_WALK_MINUTES * 60000;
+    writeMustDoState(map);
+    mustDoScanning = true;
+    stopAlarmSound();
+    sendMustDoAlarmsToPhone();
+    window.sleepRhythmScanAndComplete(quest)
+      .catch((e) => { console.error("Scan failed:", e); return false; })
+      .then(() => {
+        mustDoScanning = false;
+        hideMustDoScreen();
+        checkMustDoAlerts();
+        scheduleMustDoAlarms();
+      });
+    return;
+  }
+
   if (action === "start") {
     rec.startedAt = nowMs;
     rec.checkAt = nowMs + MUSTDO_CHECKIN_MINUTES * 60000;
@@ -303,6 +335,7 @@ function handleMustDoAction(action) {
   }
 
   writeMustDoState(map);
+  if (mustDoIsLoud(quest)) sendMustDoAlarmsToPhone(); // right away: the app may be swiped away next
   hideMustDoScreen();
   checkMustDoAlerts();
   scheduleMustDoAlarms();
@@ -312,6 +345,7 @@ function handleMustDoAction(action) {
 
 function checkMustDoAlerts() {
   if (!Array.isArray(quests)) return;
+  if (mustDoScanning) return; // do not close the alert (and the app) under the camera
 
   const pick = pickMustDoToShow(mustDoNow());
 

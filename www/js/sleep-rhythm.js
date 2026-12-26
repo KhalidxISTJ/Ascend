@@ -246,7 +246,8 @@
     if ((sleepQ.endTime || "") !== "") { sleepQ.endTime = ""; changed = true; }
 
     if (changed) {
-      if (typeof saveQuests === "function") saveQuests();
+      // worked out by the app, so it must not count as newer than something he really did
+      if (typeof saveQuestsDerived === "function") saveQuestsDerived();
       if (typeof renderQuests === "function") renderQuests();
     }
     return changed;
@@ -513,6 +514,20 @@
       return false;
     });
   }
+
+  // mustdo-alert.js uses these two: the alert of this quest is answered by scanning, nothing else
+  window.sleepRhythmNeedsProof = needsProof;
+  window.sleepRhythmScanAndComplete = function (quest) {
+    return requestProof(quest).then((ok) => {
+      if (!ok) return false;
+      const id = quest.createdAt; // the list may have been reloaded while the camera was open
+      const now = quests.find((q) => q.createdAt === id);
+      if (!now) return false;
+      proofBypass = true;
+      try { completeQuest(now); } finally { proofBypass = false; }
+      return true;
+    });
+  };
 
   let proofBypass = false;
   if (typeof completeQuest === "function") {

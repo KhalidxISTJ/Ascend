@@ -249,6 +249,7 @@
         "reminderSnoozes",  // pending snoozes from notifications
         "skippedToday",     // today's skip order on Home
         "lastBackupAt",     // when the last backup was made
+        "quitTrackers",     // private: stays on this device only
     ]);
 
     // Names the OLD export used, mapped to the keys the app really reads

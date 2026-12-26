@@ -1,0 +1,33 @@
+/* Quit tracker (mini-app in the Misc tab) */
+.qt-wrap { max-width: 640px; margin: 0 auto; padding: 12px 16px 80px; color: #e5e7eb; }
+.qt-top { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.qt-top h2 { flex: 1; font-size: 1.4rem; color: #fff; }
+.qt-private, .qt-empty, .qt-muted { color: #9ca3af; font-size: 0.85rem; }
+.qt-private { margin-bottom: 14px; }
+.qt-btn { font: inherit; font-size: 0.9rem; font-weight: 600; min-height: 42px; padding: 8px 14px; border-radius: 10px;
+  border: 1px solid #4b5563; background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; }
+.qt-main { background: #4f5fe8; border-color: #4f5fe8; color: #fff; }
+.qt-danger { color: #fca5a5; border-color: #7f1d1d; }
+.qt-btn[aria-pressed="true"] { background: #e5e7eb; color: #111827; }
+.qt-card { background: #161d33; border: 1px solid #2b3555; border-radius: 14px; padding: 16px; margin-bottom: 14px; }
+.qt-name { font-weight: 700; font-size: 1.05rem; color: #fff; overflow-wrap: anywhere; }
+.qt-time { font-size: 1.9rem; font-weight: 800; color: #fff; line-height: 1.25; margin: 2px 0 10px; font-variant-numeric: tabular-nums; }
+.qt-stats { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; margin-bottom: 12px; }
+.qt-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.qt-card details { margin-top: 12px; }
+.qt-card summary { cursor: pointer; font-size: 0.9rem; }
+.qt-log { list-style: none; margin: 8px 0; font-size: 0.88rem; }
+.qt-log li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid #2b3555; overflow-wrap: anywhere; }
+.qt-log button { min-height: 34px; padding: 4px 10px; font-size: 0.8rem; }
+.qt-modal { position: fixed; inset: 0; z-index: 30000; background: rgba(5, 8, 18, 0.85); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+.qt-modal[hidden] { display: none; }
+.qt-box { width: 100%; max-width: 420px; background: #161d33; border: 1px solid #2b3555; border-radius: 16px; padding: 20px; color: #e5e7eb;
+  display: flex; flex-direction: column; gap: 12px; margin: auto; }
+.qt-box h3 { color: #fff; }
+.qt-box label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; }
+.qt-box label.qt-check { flex-direction: row; align-items: center; gap: 8px; }
+.qt-box input[type="text"], .qt-box input[type="datetime-local"] { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; width: 100%; color-scheme: dark; }
+.qt-box input[type="checkbox"] { width: 20px; height: 20px; }
+.qt-do { font-size: 1.25rem; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
+.qt-error { color: #fca5a5; font-size: 0.85rem; }
