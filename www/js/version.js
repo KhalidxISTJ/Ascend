@@ -27,7 +27,9 @@ const ASCEND_VERSION = {
           items: [
             "Morning alarm: the get-out-of-bed alert can only be ended by scanning your code. Tapping Scan gives you 3 quiet minutes to walk to it.",
             "Habits: set a goal of days in a row (66 by default) in step 4 of the quest maker.",
-            "Skills: up and down buttons to set their order.",
+            "Skills: up and down buttons to set their order (behind the three dots).",
+            "Phone menu: one bar at the bottom instead of three rows at the top. Roadmap, Calendar and Misc are under More.",
+            "Calmer quest cards: Edit, Hide, Cancel and Delete moved into the arrow at the bottom of the card.",
             "Quit tracker in Misc. Private, stays on this device.",
           ],
         },

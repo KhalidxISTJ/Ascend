@@ -25,6 +25,9 @@
                 const linkHref = link.getAttribute("href")
                 link.classList.toggle("active", linkHref === href)
             })
+            document.querySelectorAll(".bar-item[href], .more-link").forEach(link => {
+                if (link.getAttribute("href") === href) link.setAttribute("aria-current", "page")
+            })
             document.dispatchEvent(new Event("navLoaded"));
         })
 
@@ -36,6 +39,58 @@
     function closeSideBar() {
         sideBar.classList.remove("open");
         sideBarOverlay.classList.remove("open");
+    }
+
+    // =====================
+    // PHONE MENU (bottom bar)
+    // =====================
+
+    // Pages that are reached through "More"
+    const MORE_PAGES = ["roadmap", "calendar", "misc", "journal", "motivation", "quit"];
+
+    function initBottomBar() {
+        const moreBtn = document.getElementById("more-btn");
+        const sheet = document.getElementById("more-sheet");
+        const backdrop = document.getElementById("more-backdrop");
+        if (!moreBtn || !sheet || !backdrop) return;
+
+        document.body.classList.add("has-bottom-bar");
+        if (MORE_PAGES.includes(document.body.dataset.page)) moreBtn.classList.add("current");
+
+        const setOpen = (open) => {
+            sheet.hidden = !open;
+            backdrop.hidden = !open;
+            moreBtn.setAttribute("aria-expanded", String(open));
+            document.body.classList.toggle("more-open", open);
+        };
+        moreBtn.addEventListener("click", () => setOpen(sheet.hidden));
+        backdrop.addEventListener("click", () => setOpen(false));
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape" && !sheet.hidden) {
+                setOpen(false);
+                moreBtn.focus();
+            }
+        });
+        // Coming back with the phone's back button must not show the sheet still open
+        window.addEventListener("pagehide", () => setOpen(false));
+
+        // While typing, the phone keyboard would push the bar up over the text: hide it
+        const isTyping = (el) => !!el && (el.isContentEditable || el.tagName === "TEXTAREA" ||
+            (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file", "range", "color"].includes(el.type)));
+        document.addEventListener("focusin", (event) => {
+            document.body.classList.toggle("is-typing", isTyping(event.target));
+        });
+        document.addEventListener("focusout", () => {
+            setTimeout(() => document.body.classList.toggle("is-typing", isTyping(document.activeElement)), 50);
+        });
+        // Android can close the keyboard with the back button and keep the box focused:
+        // the screen gets taller again, so show the bar again
+        let lastHeight = window.innerHeight;
+        window.addEventListener("resize", () => {
+            if (window.innerHeight > lastHeight + 120) document.body.classList.remove("is-typing");
+            else if (window.innerHeight < lastHeight - 120 && isTyping(document.activeElement)) document.body.classList.add("is-typing");
+            lastHeight = window.innerHeight;
+        });
     }
 
     async function logout(event) {
@@ -153,6 +208,7 @@
     // Backup export/import and the notification settings now live on settings.html.
 
     function initNavUI() {
+        initBottomBar();
         sideBar = document.getElementById("sidebar");
         sideBarOverlay = document.getElementById("sidebar-overlay");
         hamburgerNav = document.getElementById("hamburger-nav");

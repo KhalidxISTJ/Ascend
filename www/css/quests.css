@@ -1289,3 +1289,70 @@ h3 {
   opacity: 0.35;
   cursor: default;
 }
+
+/* ===== Calmer quest cards ===== */
+.quest-display > h3,
+.completed-quests > h3,
+.not-today-quests > h3,
+label[for="sortQuests"] {
+  color: #e5e7eb;
+}
+
+.quest-buttons {
+  align-items: center;
+}
+
+.quest-main-btn {
+  flex: 1;
+  min-height: 42px;
+  font-weight: 700;
+}
+
+.quest-more {
+  min-width: 48px;
+  min-height: 42px;
+}
+
+.quest-more-actions {
+  margin: 14px 0 0;
+}
+
+.quest-details .quest-streak {
+  margin-top: 10px;
+}
+
+.sk-menu {
+  margin-top: 8px;
+}
+
+.sk-menu > summary {
+  display: inline-block;
+  list-style: none;
+  min-width: 40px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.sk-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+
+.quest-card .quest-main-btn {
+  background: #15803d;
+  border: 1px solid #15803d;
+  border-radius: 10px;
+  color: #fff;
+}
+
+.quest-card.completed .quest-main-btn,
+.quest-card .quest-more {
+  background: #fff;
+  border: 1px solid #9ca3af;
+  border-radius: 10px;
+  color: #1c1c1c;
+}
+
+.quest-card > .quest-buttons {
+  margin-bottom: 0;
+}

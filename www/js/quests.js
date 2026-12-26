@@ -1634,7 +1634,10 @@ function createQuestElement(quest) {
     nameDisplay
   title.appendChild(titleText)
 
-  if ((recurring === "daily" || recurring === "weekly") && streakEnabled) {
+  // One streak on the card: the habit bar if the quest has a goal, else the 🔥 count. The dots are in ▼.
+  const tracksStreak = (recurring === "daily" || recurring === "weekly") && streakEnabled
+  const hasHabit = tracksStreak && Number(quest.habitTarget) > 0
+  if (tracksStreak && !hasHabit) {
     const streakBadge = document.createElement("span")
     streakBadge.className = "quest-streak-badge"
     streakBadge.textContent = `🔥x${getCurrentStreak(quest)}`
@@ -1829,7 +1832,7 @@ function createQuestElement(quest) {
     <br>
     ${quest.noTime ? "⚪ Anytime" : `🕓 ${formatTime(startTime)}${endTime ? " - " + formatTime(endTime) : ""}`}
   `;
-  if ((recurring === "daily" || recurring === "weekly") && streakEnabled) {
+  if (tracksStreak) {
     details.appendChild(createStreakGrid(quest))
   }
   if (quest.notes) {
@@ -1853,10 +1856,17 @@ function createQuestElement(quest) {
   buttons.className = "quest-buttons";
 
   const toggle = document.createElement("button");
-  toggle.textContent = "▼";
+  toggle.className = "quest-more";
+  const showToggle = () => {
+    const open = !details.classList.contains("hidden");
+    toggle.textContent = open ? "▲" : "▼";
+    toggle.setAttribute("aria-expanded", String(open));
+    toggle.setAttribute("aria-label", `${open ? "Less" : "More"}: ${quest.name}`);
+  };
+  showToggle();
   const toggleDetails = () => {
     details.classList.toggle("hidden");
-    toggle.textContent = details.classList.contains("hidden") ? "▼" : "▲";
+    showToggle();
   }
   li.onclick = toggleDetails;
 
@@ -1896,13 +1906,16 @@ function createQuestElement(quest) {
     }
   };
 
-  buttons.appendChild(edit);
-  buttons.appendChild(hideBtn);
-  buttons.appendChild(del);
+  // On the card: Complete (or Undo) and ▼. Everything else is at the bottom of ▼.
+  const moreActions = document.createElement("div");
+  moreActions.className = "quest-buttons quest-more-actions";
+  moreActions.appendChild(edit);
+  moreActions.appendChild(hideBtn);
 
   if (!completed) {
     const complete = document.createElement("button");
     complete.textContent = "Complete";
+    complete.className = "quest-main-btn";
     complete.onclick = (e) => {
       e.stopPropagation();
       completeQuest(quest);
@@ -1915,12 +1928,14 @@ function createQuestElement(quest) {
       e.stopPropagation();
       cancelQuest(quest);
     };
-    buttons.appendChild(cancel);
+    cancel.title = "Cancel it for today";
+    moreActions.appendChild(cancel);
   }
 
   if (completed) {
     const undo = document.createElement("button");
     undo.textContent = "Undo";
+    undo.className = "quest-main-btn";
     undo.title = "Mark as not done (for example if you tapped Complete by accident)";
     undo.onclick = (e) => {
       e.stopPropagation();
@@ -1929,14 +1944,15 @@ function createQuestElement(quest) {
     buttons.appendChild(undo);
   }
 
+  del.className = "cancel-btn";
+  moreActions.appendChild(del);
+  details.appendChild(moreActions);
+
   buttons.appendChild(toggle);
 
   li.appendChild(time);
   li.appendChild(title);
-  if ((recurring === "daily" || recurring === "weekly") && streakEnabled) {
-    li.appendChild(createStreakGrid(quest))
-    if (Number(quest.habitTarget) > 0) li.appendChild(createHabitBox(quest))
-  }
+  if (hasHabit) li.appendChild(createHabitBox(quest))
   if (!isSkill(quest)) {
     const skillsBox = createSkillsBox(quest);
     if (skillsBox) li.appendChild(skillsBox);
@@ -2335,14 +2351,23 @@ function createSkillRow(skill, parent, mode) {
     body.appendChild(rate);
   }
 
+  // Always visible: only "Use today" / "Unhide". The rest is behind ⋯
+  const main = skEl("div", "sk-tools");
+  const menu = document.createElement("details");
+  menu.className = "sk-menu";
+  rememberOpen(menu, "menu:" + skill.createdAt);
+  const dots = skEl("summary", "sk-small", "⋯");
+  dots.setAttribute("aria-label", `More options: ${skill.name}`);
+  menu.appendChild(dots);
   const tools = skEl("div", "sk-tools");
+  menu.appendChild(tools);
   if (mode === "more" || mode === "notdue") {
-    if (mode === "notdue" && skill.skillNextDue) tools.appendChild(skEl("span", "sk-text", `due ${formatDate(skill.skillNextDue)}`));
-    tools.appendChild(skBtn("Use today", () => useSkillToday(parent, skill)));
+    if (mode === "notdue" && skill.skillNextDue) main.appendChild(skEl("span", "sk-text", `due ${formatDate(skill.skillNextDue)}`));
+    main.appendChild(skBtn("Use today", () => useSkillToday(parent, skill)));
   }
   if (mode === "hidden") {
-    tools.appendChild(skEl("span", "sk-text", skill.hiddenUntil >= SKILL_HIDE_FOREVER ? "hidden until you unhide it" : `back ${formatDate(skill.hiddenUntil)}`));
-    tools.appendChild(skBtn("Unhide", () => openSkillSwapDialog(skill, parent, "unhide")));
+    main.appendChild(skEl("span", "sk-text", skill.hiddenUntil >= SKILL_HIDE_FOREVER ? "hidden until you unhide it" : `back ${formatDate(skill.hiddenUntil)}`));
+    main.appendChild(skBtn("Unhide", () => openSkillSwapDialog(skill, parent, "unhide")));
   } else {
     if (mode === "shown" || mode === "more") {
       const { shown, more } = pickSkills(parent);
@@ -2366,7 +2391,8 @@ function createSkillRow(skill, parent, mode) {
     saveQuests();
     renderQuests();
   }));
-  body.appendChild(tools);
+  if (main.childNodes.length) body.appendChild(main);
+  body.appendChild(menu);
   row.appendChild(body);
   return row;
 }
