@@ -21,7 +21,6 @@ public class PhoneTime {
     static final int LOCKED = 17;
     static final int UNLOCKED = 18;
     static final int SHUTDOWN = 26;
-    static final int STARTUP = 27;
 
     public static class Day {
         public long start;       // midnight
@@ -93,7 +92,9 @@ public class PhoneTime {
             else if (type == SCREEN_OFF) on = false;
             else if (type == LOCKED) locked = true;
             else if (type == UNLOCKED) locked = false;
-            else if (type == SHUTDOWN || type == STARTUP) on = false;
+            // (The "started" event is left out on purpose: Android writes it at the first unlock,
+            // after the screen went on, so it would hide the first minutes after a restart.)
+            else if (type == SHUTDOWN) on = false;
             else continue;
             boolean used = on && !locked;
             if (used && since < 0) since = event[0];

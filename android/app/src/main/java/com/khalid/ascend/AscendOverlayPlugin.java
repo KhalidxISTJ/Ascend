@@ -12,13 +12,15 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import org.json.JSONObject;
+
 import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
 
 // Lets the web part of Ascend check and ask for "Display over other apps",
-// set the exact alarms for Must do quests, and read how long the phone was used (Phone time page).
+// set the exact alarms for Must do quests, read how long the phone was used, and set the app blocker (Phone time page).
 @CapacitorPlugin(name = "AscendOverlay")
 public class AscendOverlayPlugin extends Plugin {
 
@@ -149,6 +151,48 @@ public class AscendOverlayPlugin extends Plugin {
         result.put("granted", granted);
         result.put("days", list);
         call.resolve(result);
+    }
+
+    // { supported, usage, overlay, running, firstDay, usedMinutes, active: {...}, pending: {...} or missing }
+    // See AppBlocker for what the settings hold.
+    @PluginMethod
+    public void getBlocker(PluginCall call) {
+        call.resolve(blockerState());
+    }
+
+    // settings: { on, limit, extra, apps: [{ pkg, name }] }. Resolves with the same as getBlocker.
+    @PluginMethod
+    public void setBlocker(PluginCall call) {
+        JSObject settings = call.getObject("settings");
+        if (settings == null || settings.optInt("limit") < 1 || AppBlocker.packages(settings).isEmpty()) {
+            call.reject("settings are missing");
+            return;
+        }
+        AppBlocker.set(getContext(), settings);
+        BlockService.startIfNeeded(getContext());
+        call.resolve(blockerState());
+    }
+
+    private JSObject blockerState() {
+        JSObject result = new JSObject();
+        boolean supported = AppBlocker.isSupported();
+        boolean usage = supported && PhoneTime.isAllowed(getContext());
+        JSONObject active = AppBlocker.active(getContext());
+        result.put("supported", supported);
+        result.put("usage", usage);
+        result.put("overlay", Settings.canDrawOverlays(getContext()));
+        result.put("running", BlockService.isRunning());
+        result.put("firstDay", AppBlocker.isFirstDay(getContext()));
+        result.put("active", active);
+        JSONObject pending = AppBlocker.pending(getContext());
+        if (pending != null) result.put("pending", pending);
+        long used = 0;
+        if (usage) {
+            long now = System.currentTimeMillis();
+            used = AppBlocker.countToday(getContext(), AppBlocker.packages(active), now, now + 1000).used(now);
+        }
+        result.put("usedMinutes", used / 60000);
+        return result;
     }
 
     // Opens the phone's "Usage access" settings

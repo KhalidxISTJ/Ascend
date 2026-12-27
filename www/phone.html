@@ -36,6 +36,20 @@
             <h2>Phone time</h2>
         </div>
         <section class="lh-card" id="ptAuto" hidden></section>
+        <!-- App blocker (blocker.js, the phone app does the blocking) -->
+        <section class="lh-card" id="abCard">
+            <h3>App blocker</h3>
+            <div id="abState"></div>
+            <form id="abForm" class="lh-form" novalidate hidden>
+                <label class="ab-check"><input id="abOn" type="checkbox"> Block when the time is up</label>
+                <label class="ab-check"><input type="checkbox" data-pkg="com.google.android.youtube" data-name="YouTube"> YouTube</label>
+                <label class="ab-check"><input type="checkbox" data-pkg="com.instagram.android" data-name="Instagram"> Instagram</label>
+                <label>Minutes a day, together <input id="abLimit" type="number" min="5" max="600" step="1" inputmode="numeric"></label>
+                <label>"5 more minutes", times a day <input id="abExtra" type="number" min="0" max="3" step="1" inputmode="numeric"></label>
+                <div id="abError" class="lh-error" aria-live="polite"></div>
+                <button class="lh-btn lh-main" type="submit">Save</button>
+            </form>
+        </section>
         <details class="lh-card" id="ptTyped" open>
             <summary>Type in a day</summary>
             <form id="ptForm" class="lh-form" novalidate>
@@ -77,6 +91,7 @@
     <script src="js/player.js"></script>
     <script src="js/nav.js"></script>
     <script src="js/phone.js"></script>
+    <script src="js/blocker.js"></script>
 </body>
 
 </html>

@@ -7,6 +7,21 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.13.0 Alpha",
+      date: "2026-12-27",
+      summary: "App blocker for YouTube and Instagram.",
+      sections: [
+        {
+          items: [
+            "App blocker in Phone time: pick how long you get for YouTube and Instagram together. When it is used up, they are blocked until midnight.",
+            "You get a message when 5 minutes are left, and one \"5 more minutes\" a day.",
+            "Turning it off or adding time only counts from the next day, except on the first day.",
+            "Fixed: Phone time missed the first minutes after a restart.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.12.0 Alpha",
       date: "2026-12-27",
       summary: "XP log, your own rewards, and every missed repeating quest costs XP.",

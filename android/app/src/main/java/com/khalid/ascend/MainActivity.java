@@ -61,6 +61,7 @@ public class MainActivity extends BridgeActivity {
     public void onResume() {
         super.onResume();
         resumedNow = true;
+        BlockService.startIfNeeded(this); // the app blocker, in case Android closed it
     }
 
     @Override

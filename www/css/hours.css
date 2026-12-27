@@ -61,3 +61,10 @@
 .xp-reward.earned p:first-child { color: #86efac; font-weight: 700; }
 .xp-reward .lh-row { margin-top: 8px; }
 .xp-reward .lh-btn { min-height: 38px; padding: 6px 12px; font-size: 0.85rem; }
+
+/* App blocker on the Phone time page */
+.lh-form[hidden] { display: none; }
+.lh-form .ab-check { flex-direction: row; align-items: center; gap: 10px; min-height: 40px; font-size: 1rem; }
+.lh-form .ab-check input { width: 22px; height: 22px; flex: none; }
+#abState p { margin-bottom: 8px; }
+#abState .lh-btn { margin-bottom: 12px; }

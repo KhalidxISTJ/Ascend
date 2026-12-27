@@ -29,6 +29,7 @@ public class MustDoAlarmReceiver extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        BlockService.startIfNeeded(context); // the app blocker, in case Android closed it
         String name = intent.getStringExtra("name");
         String kind = intent.getStringExtra("kind");
         String questId = intent.getStringExtra("questId");
