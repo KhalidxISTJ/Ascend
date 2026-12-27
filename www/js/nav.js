@@ -77,11 +77,27 @@
         // While typing, the phone keyboard would push the bar up over the text: hide it
         const isTyping = (el) => !!el && (el.isContentEditable || el.tagName === "TEXTAREA" ||
             (el.tagName === "INPUT" && !["checkbox", "radio", "button", "submit", "file", "range", "color"].includes(el.type)));
+        // It comes back a moment later and never during a press, or it would land
+        // under the finger and swallow the tap on a form's Save or Cancel button
+        let barTimer = 0;
+        let pressing = false;
+        document.addEventListener("pointerdown", () => { pressing = true; }, true);
+        ["pointerup", "pointercancel"].forEach((type) => document.addEventListener(type, () => { pressing = false; }, true));
+        const showBarSoon = () => {
+            clearTimeout(barTimer);
+            barTimer = setTimeout(() => {
+                if (pressing) showBarSoon();
+                else document.body.classList.toggle("is-typing", isTyping(document.activeElement));
+            }, 350);
+        };
+
         document.addEventListener("focusin", (event) => {
-            document.body.classList.toggle("is-typing", isTyping(event.target));
+            if (!isTyping(event.target)) return showBarSoon();
+            clearTimeout(barTimer);
+            document.body.classList.add("is-typing");
         });
         document.addEventListener("focusout", () => {
-            setTimeout(() => document.body.classList.toggle("is-typing", isTyping(document.activeElement)), 50);
+            showBarSoon();
         });
         // Android can close the keyboard with the back button and keep the box focused:
         // the screen gets taller again, so show the bar again

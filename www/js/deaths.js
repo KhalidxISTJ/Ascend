@@ -2,7 +2,8 @@
 // FORTNITE DEATH COUNTER (Misc tab)
 // One tap per death. Shows what kills him most in the last 10 deaths, so the next thing to
 // practice is picked from numbers. Synced as "deaths" (see SYNC_FEATURES).
-// Saved as "<email>_fortniteDeaths": [{ id, at, cause }]
+// Saved as "<email>_fortniteDeaths": [{ id, at, cause, fix? }]
+// His own reasons are saved as cause "own:<name>" and get a button once they were used.
 // =====================================================
 (function () {
   const KEY = localStorage.getItem("currentUserEmail") + "_fortniteDeaths";
@@ -16,6 +17,13 @@
     { id: "aim", name: "Missed my shots", fix: "Crosshair on them before you peek. Aim practice first tomorrow." },
   ];
 
+  const OWN = "own:";
+  const MAX_OWN_BUTTONS = 6; // the most recently used ones
+
+  const form = document.getElementById("dcForm");
+  const nameInput = document.getElementById("dcName");
+  const fixInput = document.getElementById("dcFix");
+  const formError = document.getElementById("dcError");
   const causesBox = document.getElementById("dcCauses");
   const result = document.getElementById("dcResult");
   const said = document.getElementById("dcSaid");
@@ -26,11 +34,24 @@
   function load() {
     try {
       const list = JSON.parse(localStorage.getItem(KEY) || "[]");
-      return Array.isArray(list) ? list.filter((d) => d && CAUSES.some((c) => c.id === d.cause)) : [];
+      return Array.isArray(list) ? list.filter((d) => d && typeof d.cause === "string" && (CAUSES.some((c) => c.id === d.cause) || d.cause.length > OWN.length && d.cause.startsWith(OWN))) : [];
     } catch (e) {
       return [];
     }
   }
+
+  // The built-in reasons plus his own, newest first
+  function allCauses(list) {
+    const own = new Map();
+    [...list].reverse().forEach((d) => {
+      if (!d.cause.startsWith(OWN)) return;
+      if (!own.has(d.cause)) own.set(d.cause, { id: d.cause, name: d.cause.slice(OWN.length), fix: "" });
+      if (!own.get(d.cause).fix && d.fix) own.get(d.cause).fix = String(d.fix);
+    });
+    return [...CAUSES, ...own.values()];
+  }
+
+  const nameOf = (id) => (CAUSES.find((c) => c.id === id) || { name: id.slice(OWN.length) }).name;
 
   function save(list) {
     localStorage.setItem(KEY, JSON.stringify(list));
@@ -46,25 +67,59 @@
     return node;
   }
 
-  CAUSES.forEach((cause) => {
-    const b = el("button", "dc-cause", cause.name);
+  function mark(cause, fix) {
+    const list = load();
+    const death = { id: Date.now(), at: Date.now(), cause };
+    if (fix) death.fix = fix;
+    list.push(death);
+    save(list);
+    said.textContent = `Marked: ${nameOf(cause)}. Breathe, then queue again.`;
+  }
+
+  function causeButton(text, onclick, cls) {
+    const b = el("button", "dc-cause" + (cls ? " " + cls : ""), text);
     b.type = "button";
-    b.disabled = true;
-    b.onclick = () => {
-      const list = load();
-      list.push({ id: Date.now(), at: Date.now(), cause: cause.id });
-      save(list);
-      said.textContent = `Marked: ${cause.name}. Breathe, then queue again.`;
-    };
+    b.disabled = !ready;
+    b.onclick = onclick;
     causesBox.appendChild(b);
-  });
+    return b;
+  }
+
+  function drawButtons(list) {
+    causesBox.innerHTML = "";
+    allCauses(list).slice(0, CAUSES.length + MAX_OWN_BUTTONS).forEach((c) => causeButton(c.name, () => mark(c.id)));
+    causeButton("+ Something else", () => { form.hidden = false; nameInput.focus(); form.scrollIntoView({ block: "center" }); }, "dc-other").setAttribute("aria-controls", "dcForm");
+  }
+
+  function closeForm() {
+    form.reset();
+    form.hidden = true;
+    formError.textContent = "";
+  }
+
+  document.getElementById("dcCancel").onclick = closeForm;
+  nameInput.oninput = () => { formError.textContent = ""; };
+  form.onsubmit = (e) => {
+    e.preventDefault();
+    if (!ready) return;
+    const name = nameInput.value.trim().replace(/\s+/g, " ");
+    if (!name) {
+      formError.textContent = "Type what killed you.";
+      nameInput.focus();
+      return;
+    }
+    // The same reason typed again (any capitals) counts with the one that exists
+    const same = allCauses(load()).find((c) => c.name.toLowerCase() === name.toLowerCase());
+    mark(same ? same.id : OWN + name, fixInput.value.trim());
+    closeForm();
+  };
 
   undo.onclick = () => {
     const list = load();
     const last = list.pop();
     if (!last) return;
     save(list);
-    said.textContent = `Removed: ${CAUSES.find((c) => c.id === last.cause).name}.`;
+    said.textContent = `Removed: ${nameOf(last.cause)}.`;
   };
 
   clear.onclick = () => {
@@ -77,11 +132,11 @@
     const list = load();
     const recent = list.slice(-WINDOW);
     const count = (deaths, id) => deaths.filter((d) => d.cause === id).length;
-    const rows = CAUSES.map((c) => ({ ...c, recent: count(recent, c.id), all: count(list, c.id) }));
+    const rows = allCauses(list).map((c) => ({ ...c, recent: count(recent, c.id), all: count(list, c.id) }));
     const most = Math.max(...rows.map((r) => r.recent));
     const top = rows.filter((r) => r.recent === most && most > 0);
 
-    causesBox.querySelectorAll("button").forEach((b) => { b.disabled = !ready; });
+    drawButtons(list);
     undo.disabled = !ready || !list.length;
     clear.hidden = !list.length;
     clear.disabled = !ready;
@@ -94,7 +149,7 @@
     if (list.length < WINDOW) {
       result.append(el("h3", "", `${list.length} of ${WINDOW} deaths`), el("p", "dc-muted", `${WINDOW - list.length} more, then you'll see what to fix next.`));
     } else if (top.length === 1) {
-      result.append(el("h3", "", `Fix next: ${top[0].name}`), el("p", "", top[0].fix), el("p", "dc-muted", `${most} of your last ${WINDOW} deaths.`));
+      result.append(el("h3", "", `Fix next: ${top[0].name}`), ...(top[0].fix ? [el("p", "", top[0].fix)] : []), el("p", "dc-muted", `${most} of your last ${WINDOW} deaths.`));
     } else {
       result.append(el("h3", "", `Tie: ${top.map((t) => t.name).join(" and ")}`), el("p", "dc-muted", "Pick the one that annoys you most, or keep marking until one is ahead."));
     }

@@ -36,6 +36,19 @@
         </div>
         <p class="dc-ask">How did you die?</p>
         <div id="dcCauses" class="dc-causes"></div>
+        <form id="dcForm" class="dc-form" hidden>
+            <label>What killed you?
+                <input id="dcName" type="text" maxlength="40" autocomplete="off" placeholder="For example: Bad storm rotation" aria-describedby="dcError">
+            </label>
+            <label>What will you do instead? (optional)
+                <input id="dcFix" type="text" maxlength="100" autocomplete="off">
+            </label>
+            <div id="dcError" class="dc-error" aria-live="polite"></div>
+            <div class="dc-form-row">
+                <button class="dc-btn dc-main" type="submit">Mark it</button>
+                <button id="dcCancel" class="dc-btn" type="button">Cancel</button>
+            </div>
+        </form>
         <p id="dcSaid" class="dc-said" aria-live="polite"></p>
         <div id="dcResult" class="dc-card"></div>
         <button id="dcClear" class="dc-btn dc-danger" type="button" hidden>Start over</button>

@@ -50,7 +50,7 @@
   border-radius: 20px;
   font-weight: 600;
   cursor: pointer;
-  z-index: 10000;
+  z-index: 1; /* page level: every pop-up must cover it */
 }
 
 hr {

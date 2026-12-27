@@ -14,6 +14,9 @@ const ASCEND_VERSION = {
         {
           items: [
             "Death counter in Misc: tap how you died. After 10 deaths it shows what to fix next.",
+            "Your own reasons in the death counter: tap Something else.",
+            "Fixed the version badge showing on top of pop-ups.",
+            "Fixed the bottom bar stealing a tap right after typing.",
             "Morning alarm keeps coming back for 45 minutes instead of 15 if nobody answers it.",
           ],
         },

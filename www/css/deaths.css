@@ -13,6 +13,15 @@
   border: 1px solid #3a4670; background: #1d2645; color: #fff; cursor: pointer; }
 .dc-cause:active { background: #4f5fe8; }
 .dc-cause:disabled { opacity: 0.4; cursor: default; }
+.dc-other { grid-column: 1 / -1; min-height: 50px; border-style: dashed; background: transparent; }
+.dc-form { display: flex; flex-direction: column; gap: 12px; margin-top: 12px; padding: 14px; background: #161d33; border: 1px solid #2b3555; border-radius: 14px; }
+.dc-form[hidden] { display: none; }
+.dc-form label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; }
+.dc-form input { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; width: 100%; }
+.dc-form-row { display: flex; gap: 8px; }
+.dc-main { background: #4f5fe8; border-color: #4f5fe8; color: #fff; }
+.dc-error { color: #fca5a5; font-size: 0.85rem; }
+.dc-cause, .dc-line span, .dc-card h3 { overflow-wrap: anywhere; }
 .dc-said { min-height: 1.5em; margin: 10px 0; color: #a7f3d0; font-size: 0.92rem; }
 .dc-card { background: #161d33; border: 1px solid #2b3555; border-radius: 14px; padding: 16px; }
 .dc-card h3 { color: #fff; font-size: 1.1rem; margin-bottom: 4px; }
