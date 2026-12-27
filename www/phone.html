@@ -1,0 +1,82 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, maximum-scale=1.0,  initial-scale=1.0" />
+    <title>Phone time</title>
+    <script src="js/theme.js"></script>
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/themes.css" />
+    <link rel="stylesheet" href="css/navigation.css" />
+    <link rel="stylesheet" href="css/hours.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@300..700&display=swap"
+        rel="stylesheet" />
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="Images\icons\ascendLogo.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ascend" />
+    <meta name="theme-color" content="#0f0f1a" />
+
+    <!--SupaBase-->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-config.js"></script>
+</head>
+
+<body data-page="phone" data-mini-app="true">
+    <div id="nav-placeholder"></div>
+    <main class="lh-wrap" id="ptPage">
+        <div class="lh-top">
+            <a class="lh-btn" href="misc.html">&larr; Misc</a>
+            <h2>Phone time</h2>
+        </div>
+        <section class="lh-card" id="ptAuto" hidden></section>
+        <details class="lh-card" id="ptTyped" open>
+            <summary>Type in a day</summary>
+            <form id="ptForm" class="lh-form" novalidate>
+                <label>Day <input id="ptDate" type="date"></label>
+                <div class="lh-row">
+                    <label>Hours <input id="ptHours" type="number" min="0" max="24" inputmode="numeric"></label>
+                    <label>Minutes <input id="ptMinutes" type="number" min="0" max="59" inputmode="numeric"></label>
+                </div>
+                <div id="ptError" class="lh-error" aria-live="polite"></div>
+                <div class="lh-row">
+                    <button class="lh-btn lh-main" type="submit" disabled>Save</button>
+                    <button id="ptRemove" class="lh-btn" type="button" hidden>Remove this day</button>
+                </div>
+            </form>
+        </details>
+        <p id="ptSaid" class="lh-said" aria-live="polite"></p>
+        <section class="lh-card">
+            <h3>This week</h3>
+            <div id="ptWeek"></div>
+        </section>
+        <section class="lh-card">
+            <h3>Last 14 days</h3>
+            <div id="ptChart"></div>
+        </section>
+        <details class="lh-card">
+            <summary>Where do I find my phone time?</summary>
+            <p class="lh-muted pt-last">On your phone, open Settings, then Digital Wellbeing. Tap the chart to go back to yesterday.</p>
+        </details>
+        <details class="lh-card" id="ptSettings">
+            <summary>Goal</summary>
+            <form id="ptSettingsForm" class="lh-form" novalidate>
+                <label>Hours a day, at most <input id="ptGoal" type="number" min="0.5" max="24" step="0.5" inputmode="decimal"></label>
+                <div id="ptGoalError" class="lh-error" aria-live="polite"></div>
+                <button class="lh-btn lh-main" type="submit" disabled>Save goal</button>
+            </form>
+        </details>
+    </main>
+
+    <script src="js/player.js"></script>
+    <script src="js/nav.js"></script>
+    <script src="js/phone.js"></script>
+</body>
+
+</html>

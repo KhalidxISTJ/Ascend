@@ -31,3 +31,18 @@
 .lh-error { color: #fca5a5; font-size: 0.85rem; }
 .lh-error:empty { display: none; }
 .lh-said { min-height: 1.4em; color: #86efac; font-size: 0.88rem; margin-bottom: 8px; }
+
+/* Phone time uses the same look */
+.pt-fact { font-size: 0.9rem; margin-top: 4px; }
+.lh-muted.pt-last { margin-bottom: 0; }
+.pt-bars { position: relative; display: flex; align-items: flex-end; gap: 4px; height: 150px; }
+.pt-day { position: relative; flex: 1; min-width: 0; height: 100%; display: flex; align-items: flex-end; padding: 0; border: 0; background: none; cursor: pointer; }
+.pt-bar { display: block; width: 100%; border-radius: 4px 4px 0 0; background: #22c55e; }
+.pt-day.over .pt-bar { background: #fb923c; }
+.pt-day.empty::after { content: ""; position: absolute; left: 0; right: 0; bottom: 0; height: 3px; border-radius: 3px; background: var(--c-2b3555, #2b3555); }
+.pt-day:focus-visible { outline: 2px solid #fff; border-radius: 4px; }
+.pt-goal { position: absolute; left: 0; right: 0; z-index: 1; border-top: 2px dashed #e5e7eb; pointer-events: none; }
+.pt-labels { display: flex; gap: 4px; margin: 4px 0 8px; }
+.pt-labels span { flex: 1; min-width: 0; text-align: center; font-size: 0.72rem; color: #a3aec2; }
+.lh-btn[hidden] { display: none; }
+.pt-help { margin-top: 12px; }

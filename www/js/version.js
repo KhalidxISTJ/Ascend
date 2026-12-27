@@ -7,6 +7,20 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.10.0 Alpha",
+      date: "2026-12-27",
+      summary: "Phone time against your goal.",
+      sections: [
+        {
+          items: [
+            "Phone time in Misc: your screen time against 6 hours a day. The phone app tracks it by itself once you allow it, or you type it in.",
+            "It shows your last 14 days, this week's average, and if you are doing better than last week.",
+            "The weekly review shows your average.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.9.0 Alpha",
       date: "2026-12-27",
       summary: "Themes, and missed Must do quests cost XP.",

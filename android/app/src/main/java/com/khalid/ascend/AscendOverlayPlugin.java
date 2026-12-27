@@ -1,5 +1,6 @@
 package com.khalid.ascend;
 
+import android.content.ActivityNotFoundException;
 import android.content.Intent;
 import android.net.Uri;
 import android.provider.Settings;
@@ -11,8 +12,13 @@ import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
 // Lets the web part of Ascend check and ask for "Display over other apps",
-// and set the exact alarms for Must do quests.
+// set the exact alarms for Must do quests, and read how long the phone was used (Phone time page).
 @CapacitorPlugin(name = "AscendOverlay")
 public class AscendOverlayPlugin extends Plugin {
 
@@ -112,5 +118,49 @@ public class AscendOverlayPlugin extends Plugin {
         JSObject result = new JSObject();
         result.put("granted", MustDoAlarms.canScheduleExact(getContext()));
         call.resolve(result);
+    }
+
+    // { supported, granted, days: [{ date: "YYYY-MM-DD", minutes, complete }] }, oldest day first, today last.
+    // Days Android no longer knows are left out.
+    @PluginMethod
+    public void getPhoneTime(PluginCall call) {
+        JSObject result = new JSObject();
+        boolean granted = PhoneTime.isSupported() && PhoneTime.isAllowed(getContext());
+        JSArray list = new JSArray();
+        if (granted) {
+            try {
+                SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd", Locale.US);
+                List<PhoneTime.Day> days = PhoneTime.lastDays(getContext(), 8);
+                for (int i = 0; i < days.size(); i++) {
+                    PhoneTime.Day day = days.get(i);
+                    if (!day.known) continue;
+                    JSObject item = new JSObject();
+                    item.put("date", format.format(new Date(day.start)));
+                    item.put("minutes", Math.round(day.usedMs / 60000.0));
+                    item.put("complete", i < days.size() - 1);
+                    list.put(item);
+                }
+            } catch (RuntimeException error) {
+                call.reject("Could not read the phone time: " + error.getMessage());
+                return;
+            }
+        }
+        result.put("supported", PhoneTime.isSupported());
+        result.put("granted", granted);
+        result.put("days", list);
+        call.resolve(result);
+    }
+
+    // Opens the phone's "Usage access" settings
+    @PluginMethod
+    public void requestPhoneTime(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        try {
+            getContext().startActivity(intent);
+            call.resolve();
+        } catch (ActivityNotFoundException error) {
+            call.reject("Usage access settings not found");
+        }
     }
 }
