@@ -147,6 +147,8 @@
         facts.push(change === 0 ? "Same as the week before" : `${Math.abs(change)} points ${change > 0 ? "better" : "lower"} than the week before`);
       }
       if (now.prayers.total) facts.push(`Prayers: ${now.prayers.done} of ${now.prayers.total}`);
+      const library = typeof ascendLibraryWeek === "function" ? ascendLibraryWeek(monday) : "";
+      if (library) facts.push(library);
       if (now.focus || before.focus) facts.push(`Focus timer: ${hours(now.focus)} (week before: ${hours(before.focus)})`);
       box.appendChild(card("The week", big, ...facts.map((f) => el("p", "", f))));
     }

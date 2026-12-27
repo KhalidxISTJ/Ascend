@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, maximum-scale=1.0,  initial-scale=1.0" />
+    <title>Library hours</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/navigation.css" />
+    <link rel="stylesheet" href="css/hours.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@300..700&display=swap"
+        rel="stylesheet" />
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="Images\icons\ascendLogo.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ascend" />
+    <meta name="theme-color" content="#0f0f1a" />
+
+    <!--SupaBase-->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-config.js"></script>
+</head>
+
+<body data-page="hours" data-mini-app="true">
+    <div id="nav-placeholder"></div>
+    <main class="lh-wrap" id="lhPage">
+        <div class="lh-top">
+            <a class="lh-btn" href="misc.html">&larr; Misc</a>
+            <h2>Library hours</h2>
+        </div>
+        <p id="lhNote" class="lh-muted" hidden></p>
+        <section class="lh-card" id="lhNow"></section>
+        <p id="lhSaid" class="lh-said" aria-live="polite"></p>
+        <section class="lh-card">
+            <h3>This week</h3>
+            <div id="lhWeek"></div>
+        </section>
+        <details class="lh-card" id="lhAddBox">
+            <summary>Add a visit I forgot</summary>
+            <form id="lhAdd" class="lh-form" novalidate>
+                <label>Day <input id="lhDate" type="date"></label>
+                <div class="lh-row">
+                    <label>Arrived <input id="lhStart" type="time"></label>
+                    <label>Left <input id="lhEnd" type="time"></label>
+                </div>
+                <div id="lhAddError" class="lh-error" aria-live="polite"></div>
+                <button class="lh-btn lh-main" type="submit" disabled>Add</button>
+            </form>
+        </details>
+        <section class="lh-card" id="lhPastCard" hidden>
+            <h3>Weeks before</h3>
+            <div id="lhPast"></div>
+        </section>
+        <details class="lh-card" id="lhSettings">
+            <summary>Settings</summary>
+            <form id="lhSettingsForm" class="lh-form" novalidate>
+                <label>Hours a week <input id="lhGoal" type="number" min="1" max="60" step="0.5" inputmode="decimal"></label>
+                <label>Semester starts <input id="lhFrom" type="date"></label>
+                <label>Semester ends (optional) <input id="lhUntil" type="date"></label>
+                <div id="lhSettingsError" class="lh-error" aria-live="polite"></div>
+                <button class="lh-btn lh-main" type="submit" disabled>Save</button>
+            </form>
+        </details>
+    </main>
+
+    <script src="js/player.js"></script>
+    <script src="js/nav.js"></script>
+    <script src="js/hours.js"></script>
+</body>
+
+</html>

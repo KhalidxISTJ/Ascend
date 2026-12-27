@@ -807,6 +807,24 @@ focusReady = true;
 refreshFocusQuestList();
 restoreFocusSession();
 
+/* How many Codex cards are due right now (same rule as codex.js) */
+
+function updateCardsDue() {
+  let decks = []
+  try {
+    decks = JSON.parse(localStorage.getItem(user + "_deckList")) || []
+  } catch (error) { }
+  if (!Array.isArray(decks)) decks = []
+  const due = decks.reduce((n, deck) => n + ((deck && deck.cards) || []).filter((card) => card && card.nextReview <= Date.now()).length, 0)
+  const chip = document.getElementById("cardsChip")
+  chip.hidden = due === 0
+  chip.textContent = `🧠 ${due} ${due === 1 ? "card" : "cards"} due`
+}
+
+updateCardsDue()
+setInterval(updateCardsDue, 60000)
+whenSyncReady(updateCardsDue)
+
 /* Calculates how much time is left before the day ends*/
 
 function updateTimeLeft() {

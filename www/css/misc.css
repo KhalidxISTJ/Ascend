@@ -48,6 +48,10 @@
     background: linear-gradient(145deg, #22c55e, #14532d);
 }
 
+.misc-icon-hours {
+    background: linear-gradient(145deg, #0ea5e9, #0c4a6e);
+}
+
 .misc-icon-deadlines {
     background: linear-gradient(145deg, #8b5cf6, #4c1d95);
 }

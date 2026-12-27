@@ -7,6 +7,22 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.8.0 Alpha",
+      date: "2026-12-27",
+      summary: "Library hours, and Codex cards due on Home.",
+      sections: [
+        {
+          items: [
+            "Library hours in Misc: tap when you arrive and when you leave. It counts toward 8 hours a week from January 25.",
+            "Forgot to tap? Say when you left, or add the visit later.",
+            "On Sunday at 2 PM your phone tells you how many hours are left.",
+            "The weekly review shows your library hours.",
+            "Home shows how many Codex cards are due.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.7.0 Alpha",
       date: "2026-12-26",
       summary: "A weekly review, ready for 2027.",

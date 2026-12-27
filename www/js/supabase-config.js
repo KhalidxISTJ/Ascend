@@ -53,6 +53,7 @@ const SYNC_FEATURES = {
     deaths: 'fortniteDeaths',
     deadlines: 'deadlines',
     weeklyReviews: 'weeklyReviews',
+    libraryHours: 'libraryHours',
 };
 
 function getPrefix() {

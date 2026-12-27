@@ -172,6 +172,35 @@
   display: none;
 }
 
+.home-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.home-chips:not(:has(a:not([hidden]))) {
+  display: none;
+}
+
+.home-chips a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 40px;
+  padding: 6px 14px;
+  border: 1px solid #4b5563;
+  border-radius: 20px;
+  background: rgba(26, 35, 64, 0.3);
+  color: #e2e8f0;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.home-chips a[hidden] {
+  display: none;
+}
+
 .also-now {
   margin-top: 10px;
   font-size: 0.88rem;
