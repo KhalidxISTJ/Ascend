@@ -7,6 +7,20 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.6.0 Alpha",
+      date: "2026-12-26",
+      summary: "A password for your private habits.",
+      sections: [
+        {
+          items: [
+            "Quit tracker: mark a habit as private and its name, log and notes need a password.",
+            "It locks again by itself when you leave the page or the app.",
+            "Home: the time left today shows seconds.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.5.0 Alpha",
       date: "2026-12-26",
       summary: "A new Calendar that works for any day.",

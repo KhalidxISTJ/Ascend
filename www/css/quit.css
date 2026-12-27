@@ -7,6 +7,7 @@
 .qt-btn { font: inherit; font-size: 0.9rem; font-weight: 600; min-height: 42px; padding: 8px 14px; border-radius: 10px;
   border: 1px solid #4b5563; background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; }
+.qt-btn[hidden] { display: none; }
 .qt-main { background: #4f5fe8; border-color: #4f5fe8; color: #fff; }
 .qt-danger { color: #fca5a5; border-color: #7f1d1d; }
 .qt-btn[aria-pressed="true"] { background: #e5e7eb; color: #111827; }
@@ -27,7 +28,10 @@
 .qt-box h3 { color: #fff; }
 .qt-box label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; }
 .qt-box label.qt-check { flex-direction: row; align-items: center; gap: 8px; }
-.qt-box input[type="text"], .qt-box input[type="datetime-local"] { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; width: 100%; color-scheme: dark; }
+.qt-box input[type="text"], .qt-box input[type="password"], .qt-box input[type="datetime-local"] { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; width: 100%; color-scheme: dark; }
 .qt-box input[type="checkbox"] { width: 20px; height: 20px; }
 .qt-do { font-size: 1.25rem; font-weight: 700; color: #fff; overflow-wrap: anywhere; }
 .qt-error { color: #fca5a5; font-size: 0.85rem; }
+.qt-new-password { display: flex; flex-direction: column; gap: 12px; }
+.qt-new-password[hidden] { display: none; }
+.qt-locked { margin-top: 12px; }

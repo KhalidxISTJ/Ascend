@@ -88,6 +88,7 @@
 .profile-today {
   font-size: 0.85rem;
   color: #cbd5e1;
+  font-variant-numeric: tabular-nums;
 }
 
 .profile-form {

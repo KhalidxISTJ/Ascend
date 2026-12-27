@@ -810,14 +810,13 @@ restoreFocusSession();
 /* Calculates how much time is left before the day ends*/
 
 function updateTimeLeft() {
-  const date = new Date()
-  const hours = date.getHours()
-  const minutes = date.getMinutes()
-  const minutesPassed = hours * 60 + minutes
-  const minutesLeft = 1440 - minutesPassed
-  const hoursLeft = Math.floor(minutesLeft / 60)
-  const minsLeft = minutesLeft % 60
-  timeLeftInDay.textContent = `${hoursLeft}h ${minsLeft}m left today`
+  const now = new Date()
+  const midnight = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)
+  const secondsLeft = Math.ceil((midnight - now) / 1000)
+  const hoursLeft = Math.floor(secondsLeft / 3600)
+  const minsLeft = String(Math.floor((secondsLeft % 3600) / 60)).padStart(2, "0")
+  const secsLeft = String(secondsLeft % 60).padStart(2, "0")
+  timeLeftInDay.textContent = `${hoursLeft}h ${minsLeft}m ${secsLeft}s left today`
 }
 
 

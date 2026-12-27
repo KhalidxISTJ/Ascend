@@ -252,6 +252,7 @@
         "questDeletes",     // sync notes about deleted quests
         "profileImageBackup", // the full-size picture, kept on this device only
         "quitTrackers",     // private: stays on this device only
+        "quitLock",         // the password check of the quit tracker
     ]);
 
     // Names the OLD export used, mapped to the keys the app really reads

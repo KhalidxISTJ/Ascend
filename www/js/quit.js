@@ -2,6 +2,9 @@
 // QUIT TRACKER (Misc tab)
 // Time since the last slip, longest streak, number of slips, a slip log and an "I'm tempted" button.
 // Private: saved on this device only ("<email>_quitTrackers"). It is NOT in SYNC_FEATURES.
+// Private trackers (hidden: true) show no name, log or notes until the password is typed. The password
+// itself is never saved, only a check of it ("<email>_quitLock"). It keeps people who pick up the
+// phone out; it does not encrypt the saved data.
 // Tracker: { id, name, hidden, instead, startedAt, slips: [{ id, at, trigger, note }], passed }
 // =====================================================
 (function () {
@@ -21,8 +24,151 @@
     }
   }
 
+  // ---------- password ----------
+
+  const LOCK_KEY = localStorage.getItem("currentUserEmail") + "_quitLock";
+  const MIN_PASSWORD = 4;
+  const MAX_TRIES = 5;
+  const WAIT_MS = 30000;
+  const lockButton = document.getElementById("qtLock");
+  let unlocked = false; // only in memory, so leaving the page locks it again
+
+  function readLock() {
+    try {
+      const lock = JSON.parse(localStorage.getItem(LOCK_KEY));
+      return lock && lock.salt && lock.hash ? lock : null;
+    } catch (e) {
+      return null;
+    }
+  }
+
+  const toHex = (bytes) => [...new Uint8Array(bytes)].map((b) => b.toString(16).padStart(2, "0")).join("");
+
+  async function hashPassword(password, salt) {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(password), "PBKDF2", false, ["deriveBits"]);
+    return toHex(await crypto.subtle.deriveBits({ name: "PBKDF2", hash: "SHA-256", salt: new TextEncoder().encode(salt), iterations: 200000 }, key, 256));
+  }
+
+  async function savePassword(password) {
+    const salt = toHex(crypto.getRandomValues(new Uint8Array(16)));
+    localStorage.setItem(LOCK_KEY, JSON.stringify({ salt, hash: await hashPassword(password, salt), tries: 0, waitUntil: 0 }));
+    unlocked = true;
+  }
+
+  // "" when it is right, else what to tell him
+  async function tryPassword(password) {
+    let lock = readLock();
+    if (!lock) return "";
+    const wait = (lock.waitUntil || 0) - Date.now();
+    if (wait > 0) return `Too many tries. Wait ${Math.ceil(wait / 1000)} seconds.`;
+    const right = (await hashPassword(password, lock.salt)) === lock.hash;
+    lock.tries = right ? 0 : (lock.tries || 0) + 1;
+    lock.waitUntil = 0;
+    if (lock.tries >= MAX_TRIES) { lock.tries = 0; lock.waitUntil = Date.now() + WAIT_MS; }
+    localStorage.setItem(LOCK_KEY, JSON.stringify(lock));
+    if (right) { unlocked = true; return ""; }
+    return lock.waitUntil ? "Wrong password. Wait 30 seconds." : "Wrong password.";
+  }
+
+  const isSecret = (t) => t.hidden && !unlocked;
+
+  function lockNow() {
+    if (!readLock() || !unlocked) return;
+    unlocked = false;
+    closeModal(); // an open form could show a private name
+    render();
+  }
+
+  function passwordField(box, text) {
+    const input = field(box, text, el("input"));
+    input.type = "password";
+    input.autocomplete = "off";
+    input.maxLength = 60;
+    return input;
+  }
+
+  // Checks two new password boxes. "" when they are fine
+  function newPasswordProblem(a, b) {
+    if (a.value.length < MIN_PASSWORD) return `Use at least ${MIN_PASSWORD} characters.`;
+    return a.value === b.value ? "" : "The two passwords are not the same.";
+  }
+
+  function askPassword(then) {
+    if (unlocked || !readLock()) return then();
+    const box = openModal("Password");
+    const input = passwordField(box, "Your password");
+    const error = el("div", "qt-error");
+    error.setAttribute("aria-live", "polite");
+    box.appendChild(error);
+    const row = el("div", "qt-row");
+    let checking = false;
+    const open = async () => {
+      if (checking) return;
+      checking = true;
+      const problem = await tryPassword(input.value);
+      checking = false;
+      if (!box.isConnected) { unlocked = false; return; } // closed or locked while it was checking
+      if (problem) { error.textContent = problem; input.value = ""; input.focus(); return; }
+      closeModal();
+      render();
+      then();
+    };
+    input.onkeydown = (e) => { if (e.key === "Enter") open(); };
+    row.append(btn("Open", open, "qt-main"), btn("Cancel", closeModal), btn("Forgot it", forgotPassword));
+    box.appendChild(row);
+    input.focus();
+  }
+
+  // Without the password nobody may see the names, so forgetting it means erasing them
+  function forgotPassword() {
+    if (!confirm("Nobody can look up the password. You can remove it, but that erases the names, notes and triggers of your private trackers. The counters and slip times stay.\n\nErase them and remove the password?")) return;
+    let n = 0;
+    trackers.forEach((t) => {
+      if (!t.hidden) return;
+      n++;
+      Object.assign(t, { name: `Private ${n}`, instead: "", hidden: false });
+      t.slips.forEach((x) => { x.note = ""; x.trigger = ""; });
+    });
+    save();
+    localStorage.removeItem(LOCK_KEY);
+    unlocked = false;
+    closeModal();
+    render();
+  }
+
+  function setPasswordForm() {
+    const changing = !!readLock();
+    const box = openModal(changing ? "Change password" : "Set a password");
+    const first = passwordField(box, "New password");
+    const second = passwordField(box, "Type it again");
+    const error = el("div", "qt-error");
+    box.appendChild(error);
+    const row = el("div", "qt-row");
+    row.append(btn("Save", async () => {
+      error.textContent = newPasswordProblem(first, second);
+      if (error.textContent) return;
+      await savePassword(first.value);
+      closeModal();
+      render();
+    }, "qt-main"), btn("Cancel", closeModal));
+    box.appendChild(row);
+    first.focus();
+  }
+
+  // Top button: Unlock, Lock, or Set password (private trackers from before passwords existed)
+  function drawLockButton() {
+    const lock = readLock();
+    lockButton.hidden = !trackers.some((t) => t.hidden);
+    lockButton.textContent = !lock ? "Set password" : unlocked ? "Lock" : "\u{1F512} Unlock";
+    lockButton.onclick = !lock ? setPasswordForm : unlocked ? lockNow : () => askPassword(() => {});
+  }
+
   let trackers = load();
-  const save = () => localStorage.setItem(KEY, JSON.stringify(trackers));
+  function save() {
+    localStorage.setItem(KEY, JSON.stringify(trackers));
+    // No private tracker left: the next one starts with a new password, not an old forgotten one
+    if (!trackers.some((t) => t.hidden)) { localStorage.removeItem(LOCK_KEY); unlocked = false; }
+  }
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -129,14 +275,30 @@
     const hide = el("input");
     hide.type = "checkbox";
     hide.checked = !!(t && t.hidden);
-    hideLabel.append(hide, document.createTextNode("Hide the name on the card"));
+    hideLabel.append(hide, document.createTextNode("Private: hide the name and log behind a password"));
     box.appendChild(hideLabel);
+    // The first private tracker chooses the password
+    const passwordBox = el("div", "qt-new-password");
+    const first = passwordField(passwordBox, "Choose a password");
+    const second = passwordField(passwordBox, "Type it again");
+    passwordBox.appendChild(el("p", "qt-muted", "If you forget it, the private names are erased. \"I'm tempted\" still shows what you will do, without a password."));
+    const showPasswordBox = () => { passwordBox.hidden = !hide.checked || !!readLock(); };
+    hide.onchange = showPasswordBox;
+    showPasswordBox();
+    box.appendChild(passwordBox);
     const error = el("div", "qt-error");
     box.appendChild(error);
     const row = el("div", "qt-row");
     row.append(
-      btn("Save", () => {
+      btn("Save", async () => {
         if (!name.value.trim()) { error.textContent = "Give it a name."; return; }
+        if (!t && !(new Date(started.value).getTime() <= Date.now() + 60000)) { error.textContent = "Pick a time that is not in the future."; return; }
+        if (hide.checked && !readLock()) {
+          error.textContent = newPasswordProblem(first, second);
+          if (error.textContent) return;
+          await savePassword(first.value);
+          if (!box.isConnected) return;
+        }
         if (t) {
           Object.assign(t, { name: name.value.trim(), instead: instead.value.trim(), hidden: hide.checked });
         } else {
@@ -222,7 +384,7 @@
     const now = Date.now();
     const s = stats(t, now);
     const c = el("div", "qt-card");
-    c.appendChild(el("div", "qt-name", t.hidden ? "\u2022\u2022\u2022\u2022\u2022" : t.name));
+    c.appendChild(el("div", "qt-name", isSecret(t) ? "\u2022\u2022\u2022\u2022\u2022" : (t.hidden ? "\u{1F512} " : "") + t.name));
     const time = el("div", "qt-time", span(now - s.since));
     time.dataset.since = String(s.since);
     c.appendChild(time);
@@ -232,6 +394,11 @@
     const row = el("div", "qt-row");
     row.append(btn("I'm tempted", () => tempted(t), "qt-main"), btn("I slipped", () => logSlip(t)));
     c.appendChild(row);
+
+    if (isSecret(t) && readLock()) {
+      c.appendChild(btn("\u{1F512} Log and settings", () => askPassword(() => {}), "qt-locked"));
+      return c;
+    }
 
     const more = el("details");
     more.appendChild(el("summary", "", "Log and settings"));
@@ -253,6 +420,7 @@
     if (t.slips.length) more.appendChild(log);
     else more.appendChild(el("p", "qt-muted", "No slips logged."));
     const tools = el("div", "qt-row");
+    if (t.hidden && unlocked) tools.append(btn("Change password", setPasswordForm));
     tools.append(btn("Edit", () => editTracker(t)), btn("Delete", () => {
       if (!confirm("Delete this tracker and its log? This can't be undone.")) return;
       trackers = trackers.filter((y) => y !== t);
@@ -266,6 +434,7 @@
 
   function render() {
     list.innerHTML = "";
+    drawLockButton();
     if (!trackers.length) list.appendChild(el("p", "qt-empty", "Nothing here yet. Tap + Add to start a counter for a habit you want to quit."));
     trackers.forEach((t) => list.appendChild(card(t)));
   }
@@ -275,6 +444,9 @@
   setInterval(() => {
     document.querySelectorAll(".qt-time[data-since]").forEach((n) => { n.textContent = span(Date.now() - Number(n.dataset.since)); });
   }, 1000);
+  // Leaving the app or switching tabs locks it again
+  document.addEventListener("visibilitychange", () => { if (document.hidden) lockNow(); });
+  window.addEventListener("pagehide", lockNow);
   // changed in another tab
   window.addEventListener("storage", (e) => { if (e.key === KEY) { trackers = load(); render(); } });
   render();
