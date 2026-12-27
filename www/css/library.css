@@ -1231,3 +1231,43 @@ body.library-dragging {
 .library-trash-info { flex: 1 1 200px; min-width: 0; }
 .library-trash-name { font-weight: 700; color: #fff; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .library-trash-meta { font-size: 12px; color: #9ca3af; margin-top: 2px; }
+
+/* =====================================================
+   PHONE: the folders and the page are two screens
+===================================================== */
+
+.library-phone-top { display: none; }
+
+@media (max-width: 800px) {
+  .library-layout:not(.show-page) .library-editor { display: none; }
+  .library-layout.show-page .library-sidebar { display: none; }
+
+  .library-sidebar {
+    max-height: none;
+    min-height: calc(100vh - 200px);
+    border-bottom: none;
+  }
+  .library-page-item { min-height: 46px; font-size: 16px; }
+
+  .library-phone-top {
+    display: flex;
+    justify-content: space-between;
+    margin-bottom: 6px;
+  }
+  .library-phone-top button {
+    min-width: 46px;
+    min-height: 44px;
+    padding: 8px 14px;
+    border: 1px solid var(--c-2d3548, #2d3548);
+    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    color: #e2e8f0;
+    font-family: inherit;
+    font-size: 15px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  .library-page-view:not(.menu-open):not(.is-folder) .library-page-actions { display: none; }
+  .library-page-view.is-folder #libraryMoreBtn { display: none; }
+  .library-page-actions button { min-height: 42px; }
+}

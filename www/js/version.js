@@ -7,6 +7,21 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.14.0 Alpha",
+      date: "2026-12-27",
+      summary: "New sidebar, easier Library on the phone, and a real app icon.",
+      sections: [
+        {
+          items: [
+            "New sidebar: your picture, level and XP, with links to XP & rewards, Weekly review, Phone time and Settings.",
+            "Library on the phone: the folders fill the screen, and a page opens on its own with a back button.",
+            "Home shows when a journal entry is ready to look back on.",
+            "The app icon has the Ascend logo on a dark blue background instead of the green grid.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.13.0 Alpha",
       date: "2026-12-27",
       summary: "App blocker for YouTube and Instagram.",

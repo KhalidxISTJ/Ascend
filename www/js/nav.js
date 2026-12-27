@@ -31,7 +31,25 @@
             document.dispatchEvent(new Event("navLoaded"));
         })
 
+    // Name, picture and level, fresh every time it opens
+    function fillSideBar() {
+        let player = {};
+        try { player = JSON.parse(localStorage.getItem(localStorage.getItem("currentUserEmail") + "_playerData")) || {}; } catch (e) { }
+        const level = Number(player.level) || 1;
+        const xp = Number(player.xp) || 0;
+        const need = typeof getXPRequired === "function" ? getXPRequired(level) : 0;
+        const name = player.name || "Add your name on Home";
+        document.getElementById("sidebar-username").textContent = name;
+        document.getElementById("side-letter").textContent = (player.name || "A").trim().charAt(0).toUpperCase();
+        document.getElementById("side-level").textContent = need ? `Level ${level} · ${xp}/${need} XP` : `Level ${level}`;
+        document.getElementById("side-fill").style.width = need ? Math.min(100, (xp / need) * 100) + "%" : "0";
+        const picture = sideBar.querySelector(".pfp");
+        picture.hidden = !player.profileImage;
+        if (player.profileImage && picture.src !== player.profileImage) picture.src = player.profileImage;
+    }
+
     function openSideBar() {
+        fillSideBar();
         sideBar.classList.add("open");
         sideBarOverlay.classList.add("open");
     }
@@ -239,22 +257,20 @@
         // (a crash here left the menu button and Log out dead on that page).
         if (typeof APP_VERSION !== "undefined") version.textContent = APP_VERSION;
 
-        // player.js runs before this menu exists, so it could not fill in the name.
-        const sidebarName = document.getElementById("sidebar-username");
-        if (sidebarName && typeof playerData !== "undefined" && playerData && playerData.name) {
-            sidebarName.textContent = playerData.name;
-        }
+        fillSideBar();
 
         hamburgerNav.addEventListener("click", openSideBar);
         sideBarOverlay.addEventListener("click", closeSideBar);
         logoutBtn.addEventListener("click", logout);
+        document.getElementById("side-close").addEventListener("click", closeSideBar);
+        document.getElementById("side-news").addEventListener("click", () => { closeSideBar(); showUpdates(); });
         version.addEventListener("click", showUpdates);
         closeUpdatePanel.addEventListener("click", hideUpdates);
         updateBack.addEventListener("click", hideUpdates);
         document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape" && !updatePanel.classList.contains("hidden")) {
-                hideUpdates();
-            }
+            if (event.key !== "Escape") return;
+            if (!updatePanel.classList.contains("hidden")) hideUpdates();
+            else closeSideBar();
         });
     }
 

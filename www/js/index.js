@@ -825,6 +825,22 @@ function updateCardsDue() {
 updateCardsDue()
 setInterval(updateCardsDue, 60000)
 
+// Journal entries whose look-back date has come (same rule as journal.js)
+function updateJournalChip() {
+  let entries = []
+  try {
+    entries = JSON.parse(localStorage.getItem(user + "_journalEntries")) || []
+  } catch (error) { }
+  const today = getTodayDateKey()
+  const due = (Array.isArray(entries) ? entries : []).filter((entry) => entry && /^\d{4}-\d{2}-\d{2}$/.test(entry.reviewDate || "") && entry.reviewDate <= today && !entry.reviewedAt).length
+  const chip = document.getElementById("journalChip")
+  chip.hidden = due === 0
+  chip.textContent = `📓 ${due} journal ${due === 1 ? "entry" : "entries"} to look back on`
+}
+updateJournalChip()
+setInterval(updateJournalChip, 60000)
+whenSyncReady(updateJournalChip)
+
 // From 7 PM: streaks of 3 or more that end tonight. Left out: quests whose time is still to come,
 // quests he cancelled today, and habits that still have their one allowed miss.
 function updateStreakWarning() {

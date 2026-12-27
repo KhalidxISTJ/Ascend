@@ -58,6 +58,12 @@
 
         <!-- Page View -->
         <div id="libraryPageView" class="library-page-view hidden">
+          <!-- Phone only: back to the folders, and the buttons behind a menu -->
+          <div class="library-phone-top">
+            <button id="libraryBackBtn" type="button">&larr; Folders</button>
+            <button id="libraryMoreBtn" type="button" aria-label="More" aria-expanded="false">&#8943;</button>
+          </div>
+
           <!-- Document Header -->
           <div class="library-document-header">
             <input id="libraryPageTitle" class="library-page-title" type="text" placeholder="Untitled"

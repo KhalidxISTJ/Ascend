@@ -150,9 +150,9 @@
     if (openPageFromUrl()) {
       // a quest's "Open page" link took us straight to a page
     } else if (library.selectedPageId) {
-      openPage(library.selectedPageId);
+      openPage(library.selectedPageId, false, true);
     } else if (library.pages.length > 0) {
-      openPage(library.pages[0].id);
+      openPage(library.pages[0].id, false, true);
     } else {
       showEmptyState();
     }
@@ -719,7 +719,7 @@
       "Undo",
       () => {
         const id = restoreTrashEntry(entry.id);
-        if (id) openPage(id);
+        if (id) openPage(id, false, true);
       },
     );
     return true;
@@ -735,10 +735,11 @@
     renderPageList();
 
     if (library.pages.length > 0) {
-      openPage(library.pages[0].id);
+      openPage(library.pages[0].id, false, true);
     } else {
       showEmptyState();
     }
+    showPhoneList();
   }
 
   /* =======================================================
@@ -748,10 +749,53 @@
   // silent = true when the page is being re-shown because the cloud sent newer
   // data: nothing may be saved then, or two devices would keep overwriting each
   // other forever.
-  function openPage(pageId, silent) {
+  /* =======================================================
+     PHONE: TWO SCREENS (the folders, or one page)
+     On wide screens both are next to each other and none of this shows.
+  ======================================================= */
+
+  const layout = document.querySelector(".library-layout");
+  const moreBtn = document.getElementById("libraryMoreBtn");
+
+  function showPhonePage() {
+    if (!layout) return;
+    layout.classList.add("show-page");
+    setPhoneMenu(false);
+    // The phone's back button then goes to the folders instead of leaving the Library
+    const onPhone = window.matchMedia("(max-width: 800px)").matches;
+    if (onPhone && !(window.history.state && window.history.state.libraryPage)) {
+      window.history.pushState({ libraryPage: true }, "");
+      window.scrollTo(0, 0);
+    }
+  }
+
+  function showPhoneList() {
+    if (window.history.state && window.history.state.libraryPage) window.history.back(); // popstate does the rest
+    else if (layout) layout.classList.remove("show-page");
+  }
+
+  function setPhoneMenu(open) {
+    if (!moreBtn) return;
+    pageView.classList.toggle("menu-open", open);
+    moreBtn.setAttribute("aria-expanded", String(open));
+  }
+
+  document.getElementById("libraryBackBtn")?.addEventListener("click", showPhoneList);
+  moreBtn?.addEventListener("click", () => setPhoneMenu(!pageView.classList.contains("menu-open")));
+  window.addEventListener("popstate", () => {
+    flushPendingSave();
+    if (layout) layout.classList.toggle("show-page", !!(window.history.state && window.history.state.libraryPage));
+  });
+
+  // stay: do not switch from the folders to the page on a phone
+  function openPage(pageId, silent, stay) {
     if (!silent) flushPendingSave();
     const page = library.pages.find((item) => item.id === pageId);
     if (!page) return;
+
+    if (!silent && !stay) showPhonePage();
+    // A folder keeps its buttons in view: "+ Subpage" is what it is for
+    if (pageView) pageView.classList.toggle("is-folder", !!page.isFolder || !page.parentId);
 
     library.selectedPageId = page.id;
     // Just opening a page is not an edit. Remember it on this device only, so
@@ -1373,7 +1417,7 @@
     renderPageList();
     // A folder view lists its children, so refresh it if one is open.
     const sel = library.pages.find((p) => p.id === library.selectedPageId);
-    if (sel && (sel.isFolder || !sel.parentId)) openPage(sel.id);
+    if (sel && (sel.isFolder || !sel.parentId)) openPage(sel.id, false, true);
     return true;
   }
 

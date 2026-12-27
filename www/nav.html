@@ -63,14 +63,24 @@
     </div>
 </div>
 
-<!--Side Bar Settings-->
+<!--Account sidebar (name, picture and level are filled in by nav.js)-->
 <div id="sidebar-overlay" class="sidebar-overlay"></div>
-<aside id="sidebar" class="sidebar">
-    <h2>Account</h2>
-    <p id="sidebar-username">User0</p>
-    <img class="pfp" alt="Profile" src="">
-    <a class="sidebar-link" href="settings.html">⚙ Settings</a>
-    <button id="logout-btn">Log out</button>
+<aside id="sidebar" class="sidebar" aria-label="Account">
+    <div class="side-head">
+        <span class="side-avatar"><span id="side-letter" aria-hidden="true"></span><img class="pfp" alt="" hidden></span>
+        <span class="side-who">
+            <strong id="sidebar-username"></strong>
+            <span id="side-level"></span>
+        </span>
+        <button id="side-close" class="side-close" type="button" aria-label="Close">&#10005;</button>
+    </div>
+    <div class="side-track"><div id="side-fill"></div></div>
+    <a class="sidebar-link" href="xp.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.6 6.1.8-4.5 4.2 1.1 6.1L12 16.8l-5.4 2.9 1.1-6.1L3.2 9.4l6.1-.8z"/></svg>XP &amp; rewards</a>
+    <a class="sidebar-link" href="review.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/></svg>Weekly review</a>
+    <a class="sidebar-link" href="phone.html"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2" width="10" height="20" rx="2"/><path d="M11 18h2"/></svg>Phone time</a>
     <hr>
-    <a class="sidebar-about" href="about.html">About Ascend</a>
+    <a class="sidebar-link" href="settings.html"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/></svg>Settings</a>
+    <button id="side-news" class="sidebar-link" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9a6 6 0 0 1 12 0c0 6 2 7 2 7H4s2-1 2-7M10 20h4"/></svg>What's new</button>
+    <a class="sidebar-link" href="about.html"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.1"/></svg>About Ascend</a>
+    <button id="logout-btn" class="sidebar-link side-out" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4H5v16h5M15 8l4 4-4 4M19 12H9"/></svg>Log out</button>
 </aside>
