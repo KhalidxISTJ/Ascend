@@ -46,7 +46,7 @@
     // =====================
 
     // Pages that are reached through "More"
-    const MORE_PAGES = ["roadmap", "calendar", "misc", "journal", "motivation", "quit"];
+    const MORE_PAGES = ["roadmap", "calendar", "misc", "journal", "motivation", "quit", "deaths"];
 
     function initBottomBar() {
         const moreBtn = document.getElementById("more-btn");

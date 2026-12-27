@@ -7,6 +7,19 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.3.0 Alpha",
+      date: "2026-12-26",
+      summary: "A Fortnite death counter and a morning alarm that tries longer.",
+      sections: [
+        {
+          items: [
+            "Death counter in Misc: tap how you died. After 10 deaths it shows what to fix next.",
+            "Morning alarm keeps coming back for 45 minutes instead of 15 if nobody answers it.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.2.0 Alpha",
       date: "2026-12-25",
       summary: "Quests no longer reset by themselves, a stricter morning alarm, habits and a quit tracker.",

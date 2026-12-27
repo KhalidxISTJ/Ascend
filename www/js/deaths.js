@@ -1,0 +1,124 @@
+// =====================================================
+// FORTNITE DEATH COUNTER (Misc tab)
+// One tap per death. Shows what kills him most in the last 10 deaths, so the next thing to
+// practice is picked from numbers. Synced as "deaths" (see SYNC_FEATURES).
+// Saved as "<email>_fortniteDeaths": [{ id, at, cause }]
+// =====================================================
+(function () {
+  const KEY = localStorage.getItem("currentUserEmail") + "_fortniteDeaths";
+  const WINDOW = 10; // the result looks at the last 10 deaths
+  const CAUSES = [
+    { id: "open", name: "Pushed in the open", fix: "Wall, cone, then shoot. Never run at them without cover." },
+    { id: "long", name: "Fight too long", fix: "15 seconds and no finish? Leave the fight." },
+    { id: "surprised", name: "Got surprised", fix: "Box first, then heal. Look around before you loot or heal." },
+    { id: "box", name: "Lost inside a box", fix: "One small edit, one shot, then close it again." },
+    { id: "mats", name: "Low mats or heals", fix: "Farm while you rotate. No fight without mats and an exit." },
+    { id: "aim", name: "Missed my shots", fix: "Crosshair on them before you peek. Aim practice first tomorrow." },
+  ];
+
+  const causesBox = document.getElementById("dcCauses");
+  const result = document.getElementById("dcResult");
+  const said = document.getElementById("dcSaid");
+  const undo = document.getElementById("dcUndo");
+  const clear = document.getElementById("dcClear");
+  let ready = false;
+
+  function load() {
+    try {
+      const list = JSON.parse(localStorage.getItem(KEY) || "[]");
+      return Array.isArray(list) ? list.filter((d) => d && CAUSES.some((c) => c.id === d.cause)) : [];
+    } catch (e) {
+      return [];
+    }
+  }
+
+  function save(list) {
+    localStorage.setItem(KEY, JSON.stringify(list));
+    localStorage.setItem(KEY + "_modifiedAt", String(Date.now()));
+    if (typeof syncPush === "function") syncPush();
+    render();
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  CAUSES.forEach((cause) => {
+    const b = el("button", "dc-cause", cause.name);
+    b.type = "button";
+    b.disabled = true;
+    b.onclick = () => {
+      const list = load();
+      list.push({ id: Date.now(), at: Date.now(), cause: cause.id });
+      save(list);
+      said.textContent = `Marked: ${cause.name}. Breathe, then queue again.`;
+    };
+    causesBox.appendChild(b);
+  });
+
+  undo.onclick = () => {
+    const list = load();
+    const last = list.pop();
+    if (!last) return;
+    save(list);
+    said.textContent = `Removed: ${CAUSES.find((c) => c.id === last.cause).name}.`;
+  };
+
+  clear.onclick = () => {
+    if (!confirm("Delete every death you marked? This can't be undone.")) return;
+    save([]);
+    said.textContent = "Started over.";
+  };
+
+  function render() {
+    const list = load();
+    const recent = list.slice(-WINDOW);
+    const count = (deaths, id) => deaths.filter((d) => d.cause === id).length;
+    const rows = CAUSES.map((c) => ({ ...c, recent: count(recent, c.id), all: count(list, c.id) }));
+    const most = Math.max(...rows.map((r) => r.recent));
+    const top = rows.filter((r) => r.recent === most && most > 0);
+
+    causesBox.querySelectorAll("button").forEach((b) => { b.disabled = !ready; });
+    undo.disabled = !ready || !list.length;
+    clear.hidden = !list.length;
+    clear.disabled = !ready;
+
+    result.innerHTML = "";
+    if (!list.length) {
+      result.append(el("h3", "", "No deaths marked yet"), el("p", "dc-muted", `Tap one after each death. After ${WINDOW} you'll see what to fix next.`));
+      return;
+    }
+    if (list.length < WINDOW) {
+      result.append(el("h3", "", `${list.length} of ${WINDOW} deaths`), el("p", "dc-muted", `${WINDOW - list.length} more, then you'll see what to fix next.`));
+    } else if (top.length === 1) {
+      result.append(el("h3", "", `Fix next: ${top[0].name}`), el("p", "", top[0].fix), el("p", "dc-muted", `${most} of your last ${WINDOW} deaths.`));
+    } else {
+      result.append(el("h3", "", `Tie: ${top.map((t) => t.name).join(" and ")}`), el("p", "dc-muted", "Pick the one that annoys you most, or keep marking until one is ahead."));
+    }
+    rows.sort((a, b) => b.recent - a.recent || b.all - a.all).forEach((r) => {
+      if (!r.all) return;
+      const row = el("div", "dc-row" + (top.includes(r) || (r.recent === most && most > 0) ? " dc-top-cause" : ""));
+      const line = el("div", "dc-line");
+      line.append(el("span", "", r.name), el("span", "dc-muted", list.length > WINDOW ? `${r.recent} (${r.all} in total)` : String(r.recent)));
+      const bar = el("div", "dc-bar");
+      const fill = el("div");
+      fill.style.width = (r.recent / recent.length) * 100 + "%";
+      bar.appendChild(fill);
+      row.append(line, bar);
+      result.appendChild(row);
+    });
+  }
+
+  // Changes from another device or tab redraw this page instead of reloading it
+  (window.ascendLiveLabels = window.ascendLiveLabels || new Set()).add("deaths");
+  document.addEventListener("dataPulled", render);
+  window.addEventListener("storage", (e) => { if (e.key === KEY) render(); });
+  render();
+  // Marking waits for the first sync, so a new device can't replace the list with an empty one
+  const start = () => { ready = true; render(); };
+  if (typeof whenSyncReady === "function") whenSyncReady(start);
+  else start();
+})();

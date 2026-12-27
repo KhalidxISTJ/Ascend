@@ -21,7 +21,7 @@ import android.util.Log;
 // Swipe-away protection: the sound lives inside the Ascend app, so swiping Ascend out of Recents kills it.
 // So every time the alarm rings, a backup alarm is also set for 1 minute later (an alarm-clock alarm, like the
 // phone's own clock app). Answering the alert cancels it (stopAndCancelRetry). If Ascend was swiped away instead,
-// the backup goes off, rings again and opens Ascend again, and sets the next one. It gives up after 15 minutes.
+// the backup goes off, rings again and opens Ascend again, and sets the next one. It gives up after 45 minutes.
 public class AlarmSound {
     private static final String TAG = "AscendAlarmSound";
     private static final long MAX_RING_MS = 5 * 60 * 1000;
@@ -29,7 +29,7 @@ public class AlarmSound {
     public static final String ACTION_RETRY = "com.khalid.ascend.MUSTDO_RETRY";
     private static final int RETRY_REQUEST_CODE = 777001;
     public static final long RETRY_EVERY_MS = 60 * 1000;
-    public static final long RETRY_GIVE_UP_MS = 15 * 60 * 1000;
+    public static final long RETRY_GIVE_UP_MS = 45 * 60 * 1000;
 
     private static MediaPlayer player = null;
     private static Vibrator vibrator = null;
@@ -108,7 +108,7 @@ public class AlarmSound {
         try {
             long now = System.currentTimeMillis();
             if (now - firstAt >= RETRY_GIVE_UP_MS) {
-                Log.d(TAG, "retry: giving up after 15 minutes");
+                Log.d(TAG, "retry: giving up after 45 minutes");
                 cancelRetry(context);
                 return;
             }

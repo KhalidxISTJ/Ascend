@@ -50,6 +50,7 @@ const SYNC_FEATURES = {
     motivation: 'motivationEntries',
     journal: 'journalEntries',
     sleepRhythm: 'sleepRhythm',
+    deaths: 'fortniteDeaths',
 };
 
 function getPrefix() {

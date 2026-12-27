@@ -44,6 +44,10 @@
     background: linear-gradient(145deg, #14b8a6, #115e59);
 }
 
+.misc-icon-deaths {
+    background: linear-gradient(145deg, #f59e0b, #92400e);
+}
+
 .misc-tile:active .misc-icon {
     transform: scale(0.92);
 }
