@@ -460,9 +460,69 @@
     }
 
     // =====================
+    // LOOK (theme.js does the work)
+    // =====================
+
+    function initLook() {
+        const list = byId("theme-list");
+        const status = byId("theme-status");
+
+        function draw() {
+            list.innerHTML = "";
+            ascendTheme.list.forEach((theme) => {
+                const button = document.createElement("button");
+                button.type = "button";
+                button.className = "theme-choice";
+                button.setAttribute("aria-pressed", String(theme.id === ascendTheme.current()));
+                const swatch = document.createElement("span");
+                swatch.style.background = theme.colors[0];
+                swatch.style.borderColor = theme.colors[1];
+                button.append(swatch, theme.name);
+                button.onclick = () => { ascendTheme.set(theme.id); status.textContent = ""; draw(); };
+                list.appendChild(button);
+            });
+            byId("theme-picture-remove").hidden = !ascendTheme.hasPicture();
+        }
+
+        byId("theme-picture-btn").onclick = () => byId("theme-picture").click();
+        byId("theme-picture").onchange = async (event) => {
+            const file = event.target.files[0];
+            event.target.value = "";
+            if (!file) return;
+            status.textContent = "One moment...";
+            status.textContent = (await ascendTheme.setPicture(file)) || "Picture set.";
+            draw();
+        };
+        byId("theme-picture-remove").onclick = () => { ascendTheme.removePicture(); status.textContent = ""; draw(); };
+        draw();
+    }
+
+    // Kept in the player data, so it is the same on every device (see xp-loss.js)
+    function initXpLoss() {
+        const box = byId("set-xp-loss");
+        box.disabled = true;
+        whenSyncReady(() => {
+            loadPlayer();
+            box.disabled = false;
+            box.checked = !(playerData.xpLoss && playerData.xpLoss.off);
+        });
+        box.onchange = () => {
+            loadPlayer();
+            const today = new Date();
+            const key = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, "0")}-${String(today.getDate()).padStart(2, "0")}`;
+            const loss = playerData.xpLoss || { day: "", items: [] };
+            // Turned on again: count from today, not for the days it was off
+            playerData.xpLoss = { ...loss, from: box.checked ? key : loss.from || key, off: !box.checked };
+            savePlayer();
+        };
+    }
+
+    // =====================
     // START
     // =====================
 
+    initLook();
+    initXpLoss();
     initNotificationSettings();
     initAdaptivePause();
     showLastBackup();

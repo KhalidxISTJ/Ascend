@@ -4,12 +4,12 @@
 .rv-top h2 { flex: 1; font-size: 1.35rem; color: #fff; }
 .rv-week { display: flex; align-items: center; justify-content: space-between; margin-bottom: 10px; font-weight: 700; color: #fff; }
 .rv-btn { font: inherit; font-size: 0.9rem; font-weight: 600; min-height: 42px; min-width: 42px; padding: 8px 14px; border-radius: 10px;
-  border: 1px solid #4b5563; background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--c-4b5563, #4b5563); background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; }
 .rv-btn:disabled { opacity: 0.4; cursor: default; }
-.rv-btn[aria-pressed="true"] { background: #e5e7eb; color: #111827; }
-.rv-main { background: #4f5fe8; border-color: #4f5fe8; color: #fff; }
-.rv-card { background: #161d33; border: 1px solid #2b3555; border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
+.rv-btn[aria-pressed="true"] { background: #e5e7eb; color: var(--c-111827, #111827); }
+.rv-main { background: var(--c-4f5fe8, #4f5fe8); border-color: var(--c-4f5fe8, #4f5fe8); color: #fff; }
+.rv-card { background: var(--c-161d33, #161d33); border: 1px solid var(--c-2b3555, #2b3555); border-radius: 14px; padding: 14px 16px; margin-bottom: 12px; }
 .rv-card h3, .rv-card summary { font-size: 0.95rem; font-weight: 700; color: #fff; margin-bottom: 8px; }
 .rv-card summary { cursor: pointer; margin: 0; }
 .rv-card details[open] summary, details.rv-card[open] summary { margin-bottom: 8px; }
@@ -23,15 +23,15 @@
 .rv-name { flex: 1; min-width: 0; overflow-wrap: anywhere; }
 .rv-count { font-weight: 600; color: #cbd5e1; white-space: nowrap; font-variant-numeric: tabular-nums; min-width: 30px; text-align: right; }
 .rv-dots { display: inline-flex; gap: 3px; }
-.rv-dots i { width: 10px; height: 10px; border-radius: 3px; background: #2b3555; }
+.rv-dots i { width: 10px; height: 10px; border-radius: 3px; background: var(--c-2b3555, #2b3555); }
 .rv-dots i.done { background: #22c55e; }
 .rv-dots i.missed { background: transparent; border: 2px solid #f87171; }
 .rv-chips { display: flex; gap: 8px; margin-top: 10px; }
-.rv-link { display: inline-block; margin-top: 6px; color: #8fb8ff; font-size: 0.88rem; font-weight: 600; text-decoration: none; }
+.rv-link { display: inline-block; margin-top: 6px; color: var(--c-8fb8ff, #8fb8ff); font-size: 0.88rem; font-weight: 600; text-decoration: none; }
 .rv-form { display: flex; flex-direction: column; gap: 12px; }
 .rv-form[hidden] { display: none; }
 .rv-form label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; }
-.rv-form input, .rv-form textarea { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; width: 100%; }
+.rv-form input, .rv-form textarea { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid var(--c-4b5563, #4b5563); background: var(--c-0b1020, #0b1020); color: #fff; width: 100%; }
 .rv-error { color: #fca5a5; font-size: 0.85rem; }
 .rv-said { color: #86efac; font-size: 0.88rem; }
 .rv-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 6px; }

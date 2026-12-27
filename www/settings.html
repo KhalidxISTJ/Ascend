@@ -5,7 +5,9 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Settings</title>
+    <script src="js/theme.js"></script>
     <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/themes.css" />
     <link rel="stylesheet" href="css/navigation.css" />
     <link rel="stylesheet" href="css/settings.css" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -32,6 +34,32 @@
         <h2>Settings</h2>
 
         <div class="settings-page">
+
+            <!-- LOOK -->
+            <section class="settings-card">
+                <h3>🎨 Look</h3>
+                <p class="settings-help">Saved on this device only, so your phone and laptop can look different.</p>
+                <div id="theme-list" class="theme-list"></div>
+                <div class="settings-buttons">
+                    <button id="theme-picture-btn" class="settings-btn" type="button">Use my own picture</button>
+                    <button id="theme-picture-remove" class="settings-btn" type="button" hidden>Remove picture</button>
+                </div>
+                <input type="file" id="theme-picture" accept="image/*" hidden />
+                <p id="theme-status" class="settings-status" aria-live="polite"></p>
+            </section>
+
+            <!-- XP -->
+            <section class="settings-card">
+                <h3>⚔️ XP</h3>
+                <div class="settings-row">
+                    <div class="settings-text">
+                        <label class="settings-label" for="set-xp-loss">Lose XP for missed Must do quests</label>
+                        <div class="settings-help">A Must do quest you did not complete costs the XP it would have given.
+                            It is taken the next day. Cancelled and hidden quests cost nothing.</div>
+                    </div>
+                    <input type="checkbox" class="switch" id="set-xp-loss">
+                </div>
+            </section>
 
             <!-- NOTIFICATIONS -->
             <section class="settings-card">

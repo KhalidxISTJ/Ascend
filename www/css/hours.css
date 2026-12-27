@@ -3,12 +3,12 @@
 .lh-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
 .lh-top h2 { flex: 1; font-size: 1.35rem; color: #fff; }
 .lh-btn { font: inherit; font-size: 0.9rem; font-weight: 600; min-height: 42px; padding: 8px 14px; border-radius: 10px;
-  border: 1px solid #4b5563; background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
+  border: 1px solid var(--c-4b5563, #4b5563); background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; }
 .lh-btn:disabled { opacity: 0.4; cursor: default; }
-.lh-main { background: #4f5fe8; border-color: #4f5fe8; color: #fff; }
+.lh-main { background: var(--c-4f5fe8, #4f5fe8); border-color: var(--c-4f5fe8, #4f5fe8); color: #fff; }
 .lh-big { width: 100%; min-height: 60px; font-size: 1.1rem; }
-.lh-card { background: #161d33; border: 1px solid #2b3555; border-radius: 14px; padding: 16px; margin-bottom: 12px; }
+.lh-card { background: var(--c-161d33, #161d33); border: 1px solid var(--c-2b3555, #2b3555); border-radius: 14px; padding: 16px; margin-bottom: 12px; }
 .lh-card[hidden], .lh-muted[hidden] { display: none; }
 .lh-card h3, .lh-card summary { font-size: 0.95rem; font-weight: 700; color: #fff; margin-bottom: 8px; }
 .lh-card summary { cursor: pointer; margin: 0; }
@@ -19,15 +19,15 @@
 .lh-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .lh-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; font-size: 0.92rem; }
 .lh-line strong { font-size: 1.25rem; color: #fff; }
-.lh-bar { height: 10px; border-radius: 10px; background: #2b3555; margin: 8px 0 6px; overflow: hidden; }
-.lh-bar div { height: 100%; border-radius: 10px; background: #60a5fa; }
+.lh-bar { height: 10px; border-radius: 10px; background: var(--c-2b3555, #2b3555); margin: 8px 0 6px; overflow: hidden; }
+.lh-bar div { height: 100%; border-radius: 10px; background: var(--c-60a5fa, #60a5fa); }
 .lh-bar div.full { background: #22c55e; }
-.lh-visit { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; padding: 6px 0; border-top: 1px solid #2b3555; }
+.lh-visit { display: flex; align-items: center; gap: 10px; font-size: 0.9rem; padding: 6px 0; border-top: 1px solid var(--c-2b3555, #2b3555); }
 .lh-visit span:first-child { flex: 1; min-width: 0; }
 .lh-visit .lh-btn { min-height: 36px; padding: 4px 10px; font-size: 0.8rem; }
 .lh-form { display: flex; flex-direction: column; gap: 12px; margin-top: 8px; }
 .lh-form label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; flex: 1; min-width: 120px; }
-.lh-form input { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; width: 100%; color-scheme: dark; }
+.lh-form input { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid var(--c-4b5563, #4b5563); background: var(--c-0b1020, #0b1020); color: #fff; width: 100%; color-scheme: dark; }
 .lh-error { color: #fca5a5; font-size: 0.85rem; }
 .lh-error:empty { display: none; }
 .lh-said { min-height: 1.4em; color: #86efac; font-size: 0.88rem; margin-bottom: 8px; }

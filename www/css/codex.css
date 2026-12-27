@@ -6,7 +6,7 @@
 }
 
 .deck-card {
-  background: #2b3358;
+  background: var(--c-2b3358, #2b3358);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
   padding: 22px;
@@ -28,7 +28,7 @@
   padding: 6px 12px;
   border-radius: 999px;
   background: #ffb454;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   font-size: 13px;
   font-weight: 700;
 }
@@ -63,7 +63,7 @@
 /* Review: white, main action */
 .deck-card .review-btn {
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   border: none;
   font-weight: 700;
 }
@@ -97,7 +97,7 @@
 
 .flashcard {
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   border-radius: 22px;
   padding: 40px 24px;
   min-height: 200px;
@@ -128,7 +128,7 @@
 .grade-btn {
   height: 72px;
   border-radius: 14px;
-  background: #2b3358;
+  background: var(--c-2b3358, #2b3358);
   color: #eef1ff;
   border: 2px solid;
   display: flex;
@@ -154,7 +154,7 @@
 }
 
 .grade-good {
-  border-color: #8b9bff;
+  border-color: var(--c-8b9bff, #8b9bff);
 }
 
 .grade-easy {
@@ -201,7 +201,7 @@
 
 .deck-header .review-btn {
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   border: none;
   font-weight: 700;
 }
@@ -240,7 +240,7 @@
 .link-btn {
   background: none;
   border: none;
-  color: #8b9bff;
+  color: var(--c-8b9bff, #8b9bff);
   text-decoration: underline;
   margin-right: auto;
   cursor: pointer;
@@ -260,7 +260,7 @@
   display: flex;
   flex-direction: column;
   gap: 10px;
-  background: #2b3358;
+  background: var(--c-2b3358, #2b3358);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
   padding: 18px;
@@ -279,7 +279,7 @@
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   padding: 12px 14px;
   font-size: 15px;
   font-family: inherit;
@@ -291,8 +291,8 @@
 }
 
 .primary-btn {
-  background: #8b9bff;
-  color: #0d1020;
+  background: var(--c-8b9bff, #8b9bff);
+  color: var(--c-0d1020, #0d1020);
   border: none;
 }
 
@@ -338,7 +338,7 @@
 
 .progress-fill {
   height: 100%;
-  background: #8b9bff;
+  background: var(--c-8b9bff, #8b9bff);
 }
 
 .deck-actions {
@@ -358,7 +358,7 @@
   border-radius: 12px;
   border: none;
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   font-size: 15px;
   font-weight: 700;
   margin: 0 0 20px 0;
@@ -408,7 +408,7 @@
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   padding: 0 14px;
   font-size: 15px;
   font-family: inherit;
@@ -418,8 +418,8 @@
   height: 46px;
   border-radius: 12px;
   border: none;
-  background: #8b9bff;
-  color: #0d1020;
+  background: var(--c-8b9bff, #8b9bff);
+  color: var(--c-0d1020, #0d1020);
   font-size: 15px;
   font-weight: 700;
   cursor: pointer;
@@ -579,7 +579,7 @@ body[data-page="codex"] main {
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   padding: 0 14px;
   font-size: 18px;
   font-family: inherit;
@@ -601,7 +601,7 @@ body[data-page="codex"] main {
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.25);
   background: #ffffff;
-  color: #20274a;
+  color: var(--c-20274a, #20274a);
   padding: 12px 14px;
   font-size: 15px;
   font-family: inherit;
@@ -634,7 +634,7 @@ body[data-page="codex"] main {
 .session-size {
   height: 48px;
   border-radius: 12px;
-  background: #2b3358;
+  background: var(--c-2b3358, #2b3358);
   color: #eef1ff;
   border: 1px solid rgba(255, 255, 255, 0.25);
   padding: 0 12px;
@@ -662,7 +662,7 @@ body[data-page="codex"] main {
   display: flex;
   flex-direction: column;
   gap: 14px;
-  background: #2b3358;
+  background: var(--c-2b3358, #2b3358);
   border: 1px solid rgba(255, 255, 255, 0.12);
   border-radius: 18px;
   padding: 22px;
@@ -704,7 +704,7 @@ body[data-page="codex"] main {
   box-sizing: border-box;
   border-radius: 12px;
   border: 1px solid rgba(255, 255, 255, 0.25);
-  background: #1f2646;
+  background: var(--c-1f2646, #1f2646);
   color: #eef1ff;
   padding: 0 12px;
   font-size: 15px;
@@ -731,8 +731,8 @@ body[data-page="codex"] main {
   height: 50px;
   border-radius: 12px;
   border: none;
-  background: #8b9bff;
-  color: #0d1020;
+  background: var(--c-8b9bff, #8b9bff);
+  color: var(--c-0d1020, #0d1020);
   font-size: 16px;
   font-weight: 700;
   cursor: pointer;

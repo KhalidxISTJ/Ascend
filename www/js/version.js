@@ -7,6 +7,20 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.9.0 Alpha",
+      date: "2026-12-27",
+      summary: "Themes, and missed Must do quests cost XP.",
+      sections: [
+        {
+          items: [
+            "Themes in Settings: Blueprint, Black, Forest, Crimson, Violet and Gold.",
+            "Use your own picture as the background.",
+            "A Must do quest you miss costs the XP it would have given. Home shows it the next day. You can turn it off in Settings.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.8.0 Alpha",
       date: "2026-12-27",
       summary: "Library hours, and Codex cards due on Home.",

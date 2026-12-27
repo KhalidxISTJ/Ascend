@@ -22,7 +22,9 @@
     rel="stylesheet" />
 
   <!-- CSS -->
+  <script src="js/theme.js"></script>
   <link rel="stylesheet" href="css/style.css" />
+  <link rel="stylesheet" href="css/themes.css" />
   <link rel="stylesheet" href="css/navigation.css" />
   <link rel="stylesheet" href="css/index.css" />
   <link rel="stylesheet" href="css/deadlines.css" />
@@ -62,6 +64,12 @@
             <button type="button" id="cancel-profile">Cancel</button>
           </div>
         </form>
+      </div>
+
+      <!-- XP lost for Must do quests missed yesterday (xp-loss.js) -->
+      <div id="xpLoss" class="xp-loss" hidden>
+        <span id="xpLossText"></span>
+        <button id="xpLossClose" type="button" aria-label="Close">✕</button>
       </div>
 
       <!-- Weekly review: ready, or what to fix this week (review.js) -->
@@ -163,6 +171,7 @@
   <script src="js/quests.js"></script>
   <script src="js/sleep-rhythm.js"></script>
   <script src="js/mustdo-alert.js"></script>
+  <script src="js/xp-loss.js"></script>
   <script src="js/index.js"></script>
   <script src="js/deadlines.js"></script>
   <script src="js/review.js"></script>

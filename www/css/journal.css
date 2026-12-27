@@ -27,7 +27,7 @@
 }
 
 .jr-primary {
-  background: #6c7bff;
+  background: var(--c-6c7bff, #6c7bff);
   color: #fff;
   border: 0;
   border-radius: 10px;
@@ -38,7 +38,7 @@
 .jr-secondary {
   background: transparent;
   color: #d1d5db;
-  border: 1px solid #4b5563;
+  border: 1px solid var(--c-4b5563, #4b5563);
   border-radius: 10px;
   padding: 8px 14px;
 }
@@ -65,7 +65,7 @@
   font: inherit;
   color: #e5e7eb;
   background: rgba(255, 255, 255, 0.07);
-  border: 1px solid #374151;
+  border: 1px solid var(--c-374151, #374151);
   border-radius: 10px;
   padding: 9px 12px;
   width: 100%;
@@ -102,14 +102,14 @@
 
 .jr-card {
   background: rgba(255, 255, 255, 0.06);
-  border: 1px solid #2d3548;
-  border-left: 4px solid var(--jr-color, #6c7bff);
+  border: 1px solid var(--c-2d3548, #2d3548);
+  border-left: 4px solid var(--jr-color, var(--c-6c7bff, #6c7bff));
   border-radius: 12px;
   padding: 12px 14px;
   margin-bottom: 10px;
 }
 
-.jr-card[data-type="journal"] { --jr-color: #60a5fa; }
+.jr-card[data-type="journal"] { --jr-color: var(--c-60a5fa, #60a5fa); }
 .jr-card[data-type="decision"] { --jr-color: #f59e0b; }
 .jr-card[data-type="event"] { --jr-color: #34d399; }
 
@@ -227,7 +227,7 @@
   font: inherit;
   color: #e5e7eb;
   background: rgba(255, 255, 255, 0.07);
-  border: 1px solid #374151;
+  border: 1px solid var(--c-374151, #374151);
   border-radius: 10px;
   padding: 9px 12px;
   width: 100%;
@@ -262,9 +262,9 @@
 .jr-form {
   width: 100%;
   max-width: 560px;
-  background: #121829;
+  background: var(--c-121829, #121829);
   color: #e5e7eb;
-  border: 1px solid #2d3548;
+  border: 1px solid var(--c-2d3548, #2d3548);
   border-radius: 14px;
   padding: 16px;
   display: flex;
@@ -301,14 +301,14 @@
   flex: 1 1 auto;
   background: rgba(255, 255, 255, 0.06);
   color: #d1d5db;
-  border: 1px solid #374151;
+  border: 1px solid var(--c-374151, #374151);
   border-radius: 10px;
   padding: 8px 10px;
 }
 
 .jr-types button.on {
-  background: #6c7bff;
-  border-color: #6c7bff;
+  background: var(--c-6c7bff, #6c7bff);
+  border-color: var(--c-6c7bff, #6c7bff);
   color: #fff;
   font-weight: 700;
 }
@@ -319,8 +319,8 @@
 }
 
 .jr-moods button.on {
-  border-color: #6c7bff;
-  background: rgba(108, 123, 255, 0.25);
+  border-color: var(--c-6c7bff, #6c7bff);
+  background: var(--c-6c7bff-25, rgba(108, 123, 255, 0.25));
 }
 
 .jr-error {

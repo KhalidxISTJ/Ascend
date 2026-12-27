@@ -6,16 +6,16 @@
 ========================================== */
 
 .stats-page {
-  --rm-panel: rgba(20, 28, 50, 0.85);
-  --rm-panel-solid: #141c33;
-  --rm-canvas: rgba(8, 12, 24, 0.7);
+  --rm-panel: var(--c-141c32-85, rgba(20, 28, 50, 0.85));
+  --rm-panel-solid: var(--c-141c33, #141c33);
+  --rm-canvas: var(--c-080c18-70, rgba(8, 12, 24, 0.7));
   --rm-border: rgba(255, 255, 255, 0.12);
   --rm-border-strong: rgba(255, 255, 255, 0.22);
   --rm-text: #e8ecf8;
   --rm-muted: #9aa5c4;
-  --rm-accent: #6c5ce7;
-  --rm-accent-light: #a29bfe;
-  --rm-accent-soft: rgba(108, 92, 231, 0.18);
+  --rm-accent: var(--c-6c5ce7, #6c5ce7);
+  --rm-accent-light: var(--c-a29bfe, #a29bfe);
+  --rm-accent-soft: var(--c-6c5ce7-18, rgba(108, 92, 231, 0.18));
   --rm-danger: #ff8a80;
   --rm-radius: 16px;
   --rm-shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
@@ -160,7 +160,7 @@
 #addRoadmapNodeBtn:hover {
   filter: brightness(1.12);
 
-  box-shadow: 0 6px 18px rgba(108, 92, 231, 0.4);
+  box-shadow: 0 6px 18px var(--c-6c5ce7-40, rgba(108, 92, 231, 0.4));
 }
 
 /* ==========================================
@@ -297,7 +297,7 @@
 
   border-radius: 8px;
 
-  background: rgba(8, 12, 24, 0.9);
+  background: var(--c-080c18-90, rgba(8, 12, 24, 0.9));
 
   color: var(--rm-text);
 
@@ -471,9 +471,9 @@
 }
 
 .skill-step.is-current {
-  border-color: rgba(162, 155, 254, 0.55);
+  border-color: var(--c-a29bfe-55, rgba(162, 155, 254, 0.55));
 
-  background: rgba(108, 92, 231, 0.12);
+  background: var(--c-6c5ce7-12, rgba(108, 92, 231, 0.12));
 }
 
 .skill-step input[type="checkbox"] {
@@ -570,7 +570,7 @@
 .skill-step.is-current .skill-step-pill {
   border-color: transparent;
 
-  background: rgba(108, 92, 231, 0.25);
+  background: var(--c-6c5ce7-25, rgba(108, 92, 231, 0.25));
 
   color: #cfc9ff;
 }

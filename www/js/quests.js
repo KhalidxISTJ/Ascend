@@ -2622,6 +2622,8 @@ function createQuestObject() {
     ongoingOn: isEditing ? (editingQuest.ongoingOn || null) : null,
     hiddenUntil: isEditing ? (editingQuest.hiddenUntil || "") : "",
     mustDo: questMustDoElement ? questMustDoElement.checked : false,
+    // First day it counts as Must do (xp-loss.js), so turning it on never costs XP for the past
+    mustDoFrom: isEditing && editingQuest.mustDo ? (editingQuest.mustDoFrom || "") : getTodayDateKey(),
     firstAction: questMustDoElement && questMustDoElement.checked && questFirstActionElement
       ? questFirstActionElement.value.trim()
       : "",
@@ -3071,6 +3073,7 @@ function cancelQuest(quest) {
   if (!quest || quest.completed) return;
 
   quest.cancelledToday = true;
+  quest.cancelledOn = getTodayDateKey(); // xp-loss.js: a cancelled day costs nothing
   quest.ongoingOn = null;
   saveQuests();
   renderQuests();

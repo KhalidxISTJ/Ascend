@@ -187,7 +187,7 @@ hr {
 }
 
 .Logout-btw {
-  color: #0f172a;
+  color: var(--c-0f172a, #0f172a);
 }
 
 body {
@@ -341,7 +341,7 @@ body.update-open {
 .update-close-btn {
   width: 100%;
   padding: 14px;
-  background: #2a2d36;
+  background: var(--c-2a2d36, #2a2d36);
   border: 1px solid rgba(255, 255, 255, 0.08);
   border-radius: 14px;
   color: #e5e7eb;
@@ -351,7 +351,7 @@ body.update-open {
 }
 
 .update-close-btn:hover {
-  background: #353945;
+  background: var(--c-353945, #353945);
 }
 
 .sync-label {
@@ -451,8 +451,8 @@ body.update-open {
     bottom: 0;
     z-index: 900; /* under the account sidebar and every pop-up */
     padding: 4px 4px calc(4px + env(safe-area-inset-bottom, 0px));
-    background: #10162b;
-    border-top: 1px solid #2b3555;
+    background: var(--c-10162b, #10162b);
+    border-top: 1px solid var(--c-2b3555, #2b3555);
   }
 
   .is-typing .bottom-bar {
@@ -495,7 +495,7 @@ body.update-open {
   .bottom-bar .bar-item.current,
   .bottom-bar .bar-item[aria-expanded="true"] {
     color: #fff;
-    background: #26304f;
+    background: var(--c-26304f, #26304f);
   }
 
   .more-backdrop:not([hidden]) {
@@ -515,8 +515,8 @@ body.update-open {
     z-index: 895;
     width: 200px;
     padding: 6px;
-    background: #10162b;
-    border: 1px solid #2b3555;
+    background: var(--c-10162b, #10162b);
+    border: 1px solid var(--c-2b3555, #2b3555);
     border-radius: 14px;
   }
 
@@ -530,7 +530,7 @@ body.update-open {
 
   .more-sheet .more-link[aria-current="page"] {
     color: #fff;
-    background: #26304f;
+    background: var(--c-26304f, #26304f);
   }
 
   /* things that float at the bottom move above the bar */
