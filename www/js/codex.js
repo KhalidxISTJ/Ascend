@@ -88,8 +88,99 @@ reviewAllBtn.addEventListener("click", () => {
     openReview({ name: "All decks", cards: decks.flatMap(d => d.cards) })
 })
 
+// =====================================================
+// CARD TEXT
+// Cards can hold simple HTML (<br>, <b>, <img ...>). Anything else is shown exactly as typed,
+// so Java like List<String> or a && b looks right.
+// =====================================================
+
+const CARD_HTML = /<\/?(br|hr|b|i|u|s|em|strong|small|mark|p|div|span|sub|sup|code|pre|ul|ol|li|h[1-6]|table|tr|td|th)\s*\/?>|<(img|a|p|div|span|font)\s+[a-z-]+\s*=|&(#\d+|#x[0-9a-f]+|[a-z]+[0-9]*);/i
+
+function showCardText(element, text) {
+    const value = String(text ?? "")
+    if (CARD_HTML.test(value)) { element.innerHTML = value } else { element.textContent = value }
+}
+
+function plainCardText(text) {
+    const value = String(text ?? "")
+    if (!CARD_HTML.test(value)) { return value }
+    return new DOMParser().parseFromString(value.replace(/<(br|\/p|\/div|\/li)\b[^>]*>/gi, " "), "text/html").body.textContent
+}
+
+// =====================================================
+// SEARCH (every deck, fronts and backs)
+// Capitals, accents and Arabic vowel marks do not matter.
+// =====================================================
+
+const SEARCH_LIMIT = 50
+const codexSearch = document.createElement("div")
+codexSearch.className = "codex-search"
+const searchInput = document.createElement("input")
+searchInput.type = "search"
+searchInput.id = "codexSearchInput"
+searchInput.placeholder = "Search your cards"
+searchInput.autocomplete = "off"
+searchInput.setAttribute("aria-label", "Search your cards")
+const searchResults = document.createElement("div")
+searchResults.className = "search-results"
+searchResults.hidden = true
+codexSearch.appendChild(searchInput)
+codexSearch.appendChild(searchResults)
+deckList.parentNode.insertBefore(codexSearch, deckList)
+searchInput.addEventListener("input", renderSearch)
+
+function searchable(text) {
+    return text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase().replace(/\s+/g, " ").trim()
+}
+
+function renderSearch() {
+    const query = searchable(searchInput.value)
+    searchResults.innerHTML = ""
+    searchResults.hidden = query === ""
+    deckList.style.display = query === "" ? "grid" : "none"
+    if (query === "") { return }
+
+    const found = []
+    decks.forEach((deck) => {
+        deck.cards.forEach((card, index) => {
+            const front = plainCardText(card.cardFront)
+            const back = plainCardText(card.cardBack)
+            if (searchable(front).includes(query) || searchable(back).includes(query)) {
+                found.push({ deck, index, front, back })
+            }
+        })
+    })
+
+    const count = document.createElement("p")
+    count.className = "search-count"
+    count.setAttribute("aria-live", "polite")
+    count.textContent = found.length === 0 ? "No cards found." : `${found.length} ${found.length === 1 ? "card" : "cards"} found`
+    if (found.length > SEARCH_LIMIT) { count.textContent += `, showing the first ${SEARCH_LIMIT}` }
+    searchResults.appendChild(count)
+
+    found.slice(0, SEARCH_LIMIT).forEach(({ deck, index, front, back }) => {
+        const row = document.createElement("button")
+        row.type = "button"
+        row.className = "search-row"
+        ;[["search-front", front], ["search-back", back], ["search-deck", deck.name]].forEach(([cls, text]) => {
+            const line = document.createElement("span")
+            line.className = cls
+            line.dir = "auto"
+            line.textContent = text
+            row.appendChild(line)
+        })
+        row.addEventListener("click", () => {
+            currentIndex = index
+            editMode = false
+            showDeckDetails(deck)
+        })
+        searchResults.appendChild(row)
+    })
+}
+
 function openReview(deck) {
     deckList.style.display = "none"
+    codexSearch.style.display = "none"
     codexActions.style.display = "none"
     deckDetails.style.display = "flex"
     showReviewSetup(deck)
@@ -215,7 +306,8 @@ function showDeckList() {
     renameMode = false
     stopReviewKeys()
     renderDecks()
-    deckList.style.display = "grid"
+    codexSearch.style.display = ""
+    renderSearch()   // shows the decks, or the results if something is typed in
     codexActions.style.display = ""
     deckDetails.style.display = "none"
 }
@@ -223,6 +315,7 @@ function showDeckList() {
 function showDeckDetails(deck) {
     stopReviewKeys()
     deckList.style.display = "none"
+    codexSearch.style.display = "none"
     codexActions.style.display = "none"
     deckDetails.style.display = "flex"
     deckDetails.innerHTML = ""
@@ -306,13 +399,11 @@ function showDeckDetails(deck) {
 
         const cardDisplay = document.createElement("p")
         cardDisplay.className = "flashcard"
-        cardDisplay.innerHTML = deck.cards[currentIndex].cardFront
+        let backShown = false
+        showCardText(cardDisplay, deck.cards[currentIndex].cardFront)
         cardDisplay.addEventListener("click", () => {
-            if (cardDisplay.innerHTML === deck.cards[currentIndex].cardFront) {
-                cardDisplay.innerHTML = deck.cards[currentIndex].cardBack
-            } else {
-                cardDisplay.innerHTML = deck.cards[currentIndex].cardFront
-            }
+            backShown = !backShown
+            showCardText(cardDisplay, backShown ? deck.cards[currentIndex].cardBack : deck.cards[currentIndex].cardFront)
         })
 
         const nextBtn = document.createElement("button")
@@ -564,7 +655,7 @@ function stopReviewKeys() {
 // Saved on this device only, like the session size.
 // =====================================================
 
-const REVIEW_DEFAULTS = { order: "shuffle", timerMode: "off", sessionMinutes: 10, cardSeconds: 20 }
+const REVIEW_DEFAULTS = { order: "shuffle", side: "front", timerMode: "off", sessionMinutes: 10, cardSeconds: 20 }
 const reviewSettingsKey = getPrefix() + "codexReviewSettings"
 
 function getReviewSettings() {
@@ -576,6 +667,7 @@ function getReviewSettings() {
     }
     const s = { ...REVIEW_DEFAULTS, ...(saved || {}) }
     if (s.order !== "created") { s.order = "shuffle" }
+    if (!["front", "back", "mixed"].includes(s.side)) { s.side = "front" }
     if (!["off", "session", "card"].includes(s.timerMode)) { s.timerMode = "off" }
     s.sessionMinutes = Number(s.sessionMinutes) > 0 ? Number(s.sessionMinutes) : REVIEW_DEFAULTS.sessionMinutes
     s.cardSeconds = Number(s.cardSeconds) > 0 ? Number(s.cardSeconds) : REVIEW_DEFAULTS.cardSeconds
@@ -649,6 +741,7 @@ function showReviewSetup(deck) {
     }
 
     const orderSelect = makeSelect("setup-order", [["shuffle", "Shuffled"], ["created", "Created order"]], settings.order)
+    const sideSelect = makeSelect("setup-side", [["front", "Front"], ["back", "Back (reverse)"], ["mixed", "Mixed"]], settings.side)
     const sizeSelect = makeSelect(
         "setup-size",
         [["15", "15 cards"], ["20", "20 cards"], ["30", "30 cards"], ["all", "All due"]],
@@ -670,7 +763,7 @@ function showReviewSetup(deck) {
         if (timerSelect.value === "session") {
             hint.textContent = "One countdown for the whole review. When time runs out, the review ends."
         } else if (timerSelect.value === "card") {
-            hint.textContent = "If the card is still showing its front when time runs out, the answer is shown and the card is marked Again. Flipping the card stops the timer."
+            hint.textContent = "If you have not flipped the card when time runs out, the answer is shown and the card is marked Again. Flipping the card stops the timer."
         } else {
             hint.textContent = "No timer."
         }
@@ -679,6 +772,7 @@ function showReviewSetup(deck) {
     updateTimerRows()
 
     panel.appendChild(makeRow("Card order", orderSelect))
+    panel.appendChild(makeRow("Side you see first", sideSelect))
     panel.appendChild(makeRow("Cards per review", sizeSelect))
     panel.appendChild(makeRow("Timer", timerSelect))
     panel.appendChild(minutesRow)
@@ -695,6 +789,7 @@ function showReviewSetup(deck) {
         const seconds = Math.min(300, Math.max(3, Math.round(Number(secondsInput.value) || settings.cardSeconds)))
         saveReviewSettings({
             order: orderSelect.value,
+            side: sideSelect.value,
             timerMode: timerSelect.value,
             sessionMinutes: minutes,
             cardSeconds: seconds,
@@ -713,6 +808,7 @@ function startReview(deck, session = { total: null, done: 0 }) {
     // The review settings are read once per session (Review more starts a new session)
     if (!session.settings) { session.settings = getReviewSettings() }
     const settings = session.settings
+    if (!session.history) { session.history = [] }   // graded cards of this session, for Undo
     deckDetails.innerHTML = ""
     const backBtn = document.createElement("button")
     backBtn.textContent = "Back"
@@ -721,7 +817,26 @@ function startReview(deck, session = { total: null, done: 0 }) {
     const reviewTop = document.createElement("div")
     reviewTop.className = "review-top"
     reviewTop.appendChild(backBtn)
+    const undoBtn = document.createElement("button")
+    undoBtn.textContent = "↩ Undo"
+    undoBtn.className = "back-btn undo-btn"
+    undoBtn.setAttribute("aria-label", "Undo the last grade")
+    undoBtn.hidden = session.history.length === 0
+    undoBtn.addEventListener("click", undoGrade)
+    reviewTop.appendChild(undoBtn)
     deckDetails.appendChild(reviewTop)
+
+    // Puts the last graded card back exactly as it was and shows it again
+    function undoGrade() {
+        const last = session.history.pop()
+        if (!last) { return }
+        Object.assign(last.card, last.before)
+        session.done--
+        session.next = { card: last.card, reversed: last.reversed }
+        saveDecks()
+        scheduleReviewNotification()
+        startReview(deck, session)
+    }
 
     const dueCards = deck.cards.filter(card => card.nextReview <= Date.now())
     if (session.total === null && dueCards.length > 0) {
@@ -732,6 +847,7 @@ function startReview(deck, session = { total: null, done: 0 }) {
     }
     const timeUp = !!session.endsAt && Date.now() >= session.endsAt
     if (dueCards.length === 0 || session.done >= session.total || timeUp) {
+        if (timeUp) { undoBtn.hidden = true }   // no time left to grade the card again
         const done = document.createElement("p")
         done.className = "review-done"
         const cardWord = session.done === 1 ? "card" : "cards"
@@ -757,9 +873,20 @@ function startReview(deck, session = { total: null, done: 0 }) {
         return
     }
 
-    const card = settings.order === "created"
-        ? dueCards[0]
-        : dueCards[Math.floor(Math.random() * dueCards.length)]
+    const undone = session.next && dueCards.includes(session.next.card) ? session.next : null
+    session.next = null
+    const card = undone
+        ? undone.card
+        : settings.order === "created"
+            ? dueCards[0]
+            : dueCards[Math.floor(Math.random() * dueCards.length)]
+
+    // Reverse: he sees the back and guesses the front. A card with an empty back stays normal.
+    const reversed = undone
+        ? undone.reversed
+        : plainCardText(card.cardBack).trim() !== "" && (settings.side === "back" || (settings.side === "mixed" && Math.random() < 0.5))
+    const question = reversed ? card.cardBack : card.cardFront
+    const answer = reversed ? card.cardFront : card.cardBack
 
     // ---------- Counter + progress ----------
     const progress = document.createElement("div")
@@ -781,13 +908,15 @@ function startReview(deck, session = { total: null, done: 0 }) {
     // ---------- Flip card ----------
     const review = document.createElement("p")
     review.className = "flashcard"
-    review.innerHTML = card.cardFront
+    showCardText(review, question)
+    let answerShown = false
     let locked = false     // true while the per-card timer is showing the answer before auto-grading
     let cardTimer = null   // set below when the per-card timer is on
     let goNext = null      // set when time runs out: moves on to the next card
     function flip() {
         if (locked) { return }
-        review.innerHTML = review.innerHTML === card.cardFront ? card.cardBack : card.cardFront
+        answerShown = !answerShown
+        showCardText(review, answerShown ? answer : question)
         // Seeing the answer stops the per-card timer
         if (cardTimer) {
             cardTimer.stop()
@@ -799,7 +928,7 @@ function startReview(deck, session = { total: null, done: 0 }) {
 
     const flipHint = document.createElement("p")
     flipHint.className = "review-info"
-    flipHint.textContent = "Tap the card to flip it"
+    flipHint.textContent = reversed ? "Reversed: this is the back. Tap the card to see the front" : "Tap the card to flip it"
     deckDetails.appendChild(flipHint)
 
     function gradeCard(grade, fromTimer = false, advance = true) {
@@ -811,6 +940,17 @@ function startReview(deck, session = { total: null, done: 0 }) {
             ? startDifficulty[grade]
             : calculateNewDifficulty(card.difficulty, grade)
 
+        session.history.push({
+            card,
+            reversed,
+            before: {
+                difficulty: card.difficulty,
+                stability: card.stability,
+                lastReviewed: card.lastReviewed,
+                reviewCount: card.reviewCount,
+                nextReview: card.nextReview
+            }
+        })
         card.difficulty = newDifficulty
         card.stability = newStability
         card.lastReviewed = now
@@ -820,6 +960,7 @@ function startReview(deck, session = { total: null, done: 0 }) {
         saveDecks()
         scheduleReviewNotification()
         session.done++
+        undoBtn.hidden = false
         if (advance) { startReview(deck, session) }
     }
 
@@ -853,7 +994,7 @@ function startReview(deck, session = { total: null, done: 0 }) {
         : `Reviewed ${card.reviewCount} ${card.reviewCount === 1 ? "time" : "times"}. Difficulty ${card.difficulty.toFixed(1)}. Memory lasts about ${formatInterval(card.stability)}.`
     deckDetails.appendChild(info)
 
-    // ---------- Keyboard: Space flips, 1-4 grades ----------
+    // ---------- Keyboard: Space flips, 1-4 grades, U undoes ----------
     reviewKeyHandler = (e) => {
         const tag = e.target.tagName
         if (tag === "INPUT" || tag === "TEXTAREA") { return }
@@ -863,6 +1004,8 @@ function startReview(deck, session = { total: null, done: 0 }) {
             if (locked && goNext) { goNext() } else { flip() }
         } else if (["1", "2", "3", "4"].includes(e.key)) {
             gradeCard(Number(e.key))
+        } else if (e.key.toLowerCase() === "u" && !e.ctrlKey && !e.metaKey && !e.altKey) {
+            undoGrade()
         }
     }
     document.addEventListener("keydown", reviewKeyHandler)
@@ -914,7 +1057,7 @@ function startReview(deck, session = { total: null, done: 0 }) {
             clearInterval(reviewTimerInterval)
             reviewTimerInterval = null
             locked = true
-            review.innerHTML = card.cardBack
+            showCardText(review, answer)
             cardLabel.textContent = "⏱ Time's up. Marked Again."
             cardLabel.classList.add("expired")
             flipHint.textContent = "Read the answer, then tap Next"

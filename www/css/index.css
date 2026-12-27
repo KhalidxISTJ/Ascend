@@ -199,6 +199,10 @@
   overflow-wrap: anywhere;
 }
 
+.streak-line {
+  border-color: #ffb454;
+}
+
 .week-line[hidden] {
   display: none;
 }

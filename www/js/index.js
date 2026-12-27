@@ -326,6 +326,7 @@ function updateDashboard() {
   const completed = todayQuests.filter((q) => q.completed).length;
 
   questsDone.textContent = `${completed} of ${todayQuests.length} quests done`;
+  updateStreakWarning();
   updateTimeTill();
 
   refreshFocusQuestList();
@@ -823,6 +824,23 @@ function updateCardsDue() {
 
 updateCardsDue()
 setInterval(updateCardsDue, 60000)
+
+// From 7 PM: streaks of 3 or more that end tonight. Left out: quests whose time is still to come,
+// quests he cancelled today, and habits that still have their one allowed miss.
+function updateStreakWarning() {
+  const line = document.getElementById("streakLine")
+  const risk = new Date().getHours() < 19 ? [] : getTodaysQuests()
+    .filter((quest) => (quest.recurring === "daily" || quest.recurring === "weekly") && quest.streakEnabled
+      && quest.status === "active" && !quest.cancelledToday && (quest.noTime || getQuestTimeState(quest) !== "upcoming"))
+    .map((quest) => ({ name: quest.name, ...getStreakInfo(quest) }))
+    .filter((quest) => quest.current >= 3 && !quest.graceLeft)
+    .sort((a, b) => b.current - a.current)
+  line.hidden = risk.length === 0
+  if (line.hidden) return
+  const names = risk.slice(0, 3).map((quest) => `${quest.name} (${quest.current})`).join(", ")
+  line.textContent = `🔥 ${risk.length === 1 ? "This streak ends" : "These streaks end"} tonight: ${names}${risk.length > 3 ? ` +${risk.length - 3} more` : ""}`
+}
+setInterval(updateStreakWarning, 60000)
 whenSyncReady(updateCardsDue)
 
 /* Calculates how much time is left before the day ends*/

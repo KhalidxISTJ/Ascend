@@ -7,6 +7,22 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.11.0 Alpha",
+      date: "2026-12-27",
+      summary: "Codex undo, search and reverse, and a streak warning.",
+      sections: [
+        {
+          items: [
+            "Undo in a Codex review takes back your last grade, as many times as you need.",
+            "Search all your cards at the top of Codex.",
+            "Reverse: choose to see the back first, or a mix, before a review starts.",
+            "Home warns you after 7 PM if a streak of 3 or more ends tonight.",
+            "Fixed: cards with code like && or List<String> now flip and show correctly.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.10.0 Alpha",
       date: "2026-12-27",
       summary: "Phone time against your goal.",
