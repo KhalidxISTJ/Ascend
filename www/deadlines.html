@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, maximum-scale=1.0,  initial-scale=1.0" />
+    <title>Due dates</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/navigation.css" />
+    <link rel="stylesheet" href="css/deadlines.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@300..700&display=swap"
+        rel="stylesheet" />
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="Images\icons\ascendLogo.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ascend" />
+    <meta name="theme-color" content="#0f0f1a" />
+
+    <!--SupaBase-->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-config.js"></script>
+</head>
+
+<body data-page="deadlines" data-mini-app="true">
+    <div id="nav-placeholder"></div>
+    <main class="dl-wrap">
+        <div class="dl-top">
+            <a class="dl-btn" href="misc.html">&larr; Misc</a>
+            <h2>Due dates</h2>
+        </div>
+        <div class="dl-tools">
+            <button id="dlAdd" class="dl-btn dl-primary" type="button" disabled>+ Add</button>
+            <button id="dlPaste" class="dl-btn" type="button" disabled>Paste a list</button>
+        </div>
+        <p id="dlSaid" class="dl-said" aria-live="polite"></p>
+        <div id="dlList"></div>
+    </main>
+    <div id="dlModal" class="dl-modal" role="dialog" aria-modal="true" hidden></div>
+
+    <script src="js/player.js"></script>
+    <script src="js/nav.js"></script>
+    <script src="js/deadlines.js"></script>
+</body>
+
+</html>

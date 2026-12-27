@@ -25,6 +25,7 @@
   <link rel="stylesheet" href="css/style.css" />
   <link rel="stylesheet" href="css/navigation.css" />
   <link rel="stylesheet" href="css/index.css" />
+  <link rel="stylesheet" href="css/deadlines.css" />
 
   <!--SupaBase-->
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
@@ -35,92 +36,95 @@
   <main>
     <div id="nav-placeholder"></div>
     <section class="dashboard">
-      <!-- Profile Panel -->
+      <!-- Profile -->
       <div class="profile-panel">
-        <div class="profile-left">
-          <img alt="Profile Picture" id="profile-img" class="profile-picture" />
-          <form class="profile-form" id="profile-form">
-            <input type="file" id="profile-picture" />
-            <input type="text" id="name" placeholder="Enter your name" />
-            <button type="submit">Save</button>
-          </form>
-        </div>
-        <div class="profile-right">
-          <div class="stat-card" id="display-name">Name:</div>
-          <div class="stat-card" id="level">Level:</div>
-          <div class="stat-card xp-card">
-            <strong>XP</strong>
-            <span id="xp-number">0</span>
-            <div class="xp-track">
-              <div class="xp-fill" id="xp-fill"></div>
-            </div>
+        <img alt="" id="profile-img" class="profile-picture" hidden />
+        <div class="profile-info">
+          <div class="profile-line">
+            <span id="display-name" class="profile-name"></span>
+            <button id="edit-profile" class="profile-edit" type="button" aria-label="Edit name and picture" aria-controls="profile-form">✎</button>
+            <span class="profile-level"><span id="level"></span> · <span id="xp-number">0</span> XP</span>
           </div>
-          <div class="stat-card" id="activeQuestCount">Active Quests: 0</div>
-          <div class="stat-card" id="completedQuestCount">
-            Completed Quests: 0
+          <div class="xp-track">
+            <div class="xp-fill" id="xp-fill"></div>
           </div>
-          <div class="stat-card" id="completionRate">Completion: 0%</div>
-          <div class="stat-card">
-            <P>Time Left</P>
-            <div id="time-left-in-day">00:00:00</div>
+          <div class="profile-today">
+            <span id="questsDone"></span>
+            <span id="time-left-in-day"></span>
           </div>
         </div>
+        <form class="profile-form" id="profile-form" hidden>
+          <input type="file" id="profile-picture" accept="image/*" hidden />
+          <input type="text" id="name" placeholder="Your name" maxlength="40" aria-label="Your name" autocomplete="off" />
+          <div class="profile-form-row">
+            <button type="submit" class="profile-save">Save</button>
+            <button type="button" id="change-picture">Change picture</button>
+            <button type="button" id="cancel-profile">Cancel</button>
+          </div>
+        </form>
       </div>
 
       <!-- Home Grid -->
       <div class="home-grid">
-        <!-- Overdue -->
-        <div class="home-card">
-          <h3>🔴 Overdue</h3>
-          <div id="overdueQuests" class="quest-list">
-            <p class="empty-state">No overdue quests.</p>
-          </div>
-        </div>
-
         <!-- Current Quest -->
         <div class="home-card">
           <h3>🎯 Current Quest</h3>
-          <div id="current-quest" class="current-quest">None</div>
+          <div id="current-quest" class="current-quest"></div>
           <div class="quest-actions">
             <button id="completeCurrentQuest" hidden>Complete</button>
             <button id="ongoingCurrentQuest" hidden>Ongoing</button>
             <button id="skipCurrentQuest" hidden>Skip</button>
-            <button id="cancelCurrentQuest">Cancel</button>
+            <button id="moreCurrentQuest" aria-label="More" aria-expanded="false" hidden>⋯</button>
+            <button id="cancelCurrentQuest" hidden>Cancel today</button>
             <button id="detailsCurrentQuest" hidden>Notes</button>
           </div>
           <div id="currentQuestDetails" hidden></div>
         </div>
 
+        <!-- Due soon (deadlines.js) -->
+        <div class="home-card" id="dueSoonCard" hidden>
+          <h3>📚 Due soon</h3>
+          <div id="dueSoon"></div>
+          <a id="dueSoonMore" class="more-toggle" href="deadlines.html">See all</a>
+        </div>
+
+        <!-- Overdue -->
+        <div class="home-card" id="overdueCard" hidden>
+          <h3>🔴 Overdue</h3>
+          <div id="overdueQuests" class="quest-list"></div>
+        </div>
+
         <!-- Upcoming -->
-        <div class="home-card">
+        <div class="home-card" id="upcomingCard" hidden>
           <div id="timer">
             <h3>🟡 Upcoming</h3>
-            <span id="time-till">00:00:00</span>
+            <span id="time-till"></span>
           </div>
-          <div id="upcomingQuests" class="quest-list">
-            <p class="empty-state">None</p>
-          </div>
+          <div id="upcomingQuests" class="quest-list"></div>
         </div>
 
         <!-- Anytime -->
-        <div class="home-card">
+        <div class="home-card" id="anytimeCard" hidden>
           <h3>⚪ Anytime</h3>
-          <div id="anytimeQuests" class="quest-list">
-            <p class="empty-state">None</p>
-          </div>
+          <div id="anytimeQuests" class="quest-list"></div>
         </div>
 
         <!-- Timer -->
         <div class="home-card">
           <h3>⏱ Focus Timer</h3>
-          <label for="focusQuestSelect" class="focus-quest-label">Focus on:</label>
-          <select id="focusQuestSelect">
+          <select id="focusQuestSelect" aria-label="Focus on which quest">
             <option value="">— No quest —</option>
           </select>
           <div id="focusQuestTotal" class="focus-total"></div>
-          <div id="timerStatus" class="timer-status">⚪ Ready</div>
+          <div id="timerStatus" class="timer-status"></div>
           <h2 id="timerDisplay">00:00:00</h2>
-          <input type="number" id="timerMinutes" min="0" value="0" />
+          <div id="timerSet" class="timer-set">
+            <button type="button" data-minutes="15">15</button>
+            <button type="button" data-minutes="30">30</button>
+            <button type="button" data-minutes="45">45</button>
+            <button type="button" data-minutes="60">60</button>
+            <label><input type="number" id="timerMinutes" min="0" max="600" value="0" inputmode="numeric" /> min</label>
+          </div>
           <div class="timer-buttons">
             <button id="startTimer">Start</button>
             <button id="pauseTimer">Pause</button>
@@ -149,8 +153,8 @@
   <script src="js/quests.js"></script>
   <script src="js/sleep-rhythm.js"></script>
   <script src="js/mustdo-alert.js"></script>
-  <script src="js/config.js"></script>
   <script src="js/index.js"></script>
+  <script src="js/deadlines.js"></script>
   <script src="js/nav.js"></script>
 </body>
 

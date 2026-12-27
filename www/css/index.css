@@ -19,133 +19,126 @@
 }
 
 /* =====================================================
-   PROFILE PANEL — HEAVY
+   PROFILE
 ===================================================== */
 
 .profile-panel {
   display: flex;
   flex-wrap: wrap;
-  gap: 28px;
-  background: rgba(26, 35, 64, 0.25);
+  align-items: center;
+  gap: 14px;
+  background: rgba(26, 35, 64, 0.3);
   border: 2px solid #7dd3fc;
   border-radius: 1px;
-  padding: 24px 28px;
-  margin-bottom: 28px;
-  align-items: flex-start;
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
-}
-
-.profile-left {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 12px;
-  min-width: 140px;
+  padding: 14px 16px;
+  margin-bottom: 18px;
 }
 
 .profile-picture {
-  width: auto;
-  height: auto;
-  max-width: 110px;
-  max-height: 110px;
-  border: 3px solid #94a3b8;
-  border-radius: 0;
-  object-fit: contain;
-  background: #ffffff;
-  display: block;
-  padding: 4px;
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border: 2px solid #94a3b8;
+  flex: none;
+}
+
+.profile-picture[hidden],
+.profile-form[hidden] {
+  display: none;
+}
+
+.profile-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.profile-line,
+.profile-today {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 2px 8px;
+}
+
+.profile-name {
+  font-size: 1.15rem;
+  font-weight: 700;
+  color: #ffffff;
+  overflow-wrap: anywhere;
+}
+
+.profile-edit {
+  min-width: 40px;
+  min-height: 40px;
+  margin: -8px auto -8px -6px;
+  background: none;
+  border: none;
+  color: #94c5e0;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.profile-level {
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #e2e8f0;
+}
+
+.profile-today {
+  font-size: 0.85rem;
+  color: #cbd5e1;
 }
 
 .profile-form {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 10px;
   width: 100%;
-  max-width: 200px;
-}
-
-.profile-form input[type="file"] {
-  font-size: 12px;
-  padding: 6px;
-  border: 1px solid #cbd5e1;
-  border-radius: 6px;
-  background: #ffffff;
 }
 
 .profile-form input[type="text"] {
-  padding: 8px 12px;
-  border: 2px solid #cbd5e1;
+  width: 100%;
+  padding: 10px 12px;
+  border: 1px solid #4b5563;
   border-radius: 8px;
-  font-size: 14px;
-  font-weight: 500;
-  background: #ffffff;
+  font: inherit;
+  font-size: 1rem;
+  background: #0b1020;
+  color: #ffffff;
 }
 
-.profile-form input[type="text"]:focus {
-  border-color: #3b82f6;
-  outline: none;
+.profile-form-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
 }
 
 .profile-form button {
-  padding: 8px 16px;
-  background: #1e293b;
-  color: white;
-  border: none;
+  min-height: 42px;
+  padding: 8px 14px;
+  background: transparent;
+  color: #e2e8f0;
+  border: 1px solid #4b5563;
   border-radius: 8px;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 0.9rem;
   font-weight: 600;
 }
 
-.profile-form button:hover {
-  background: #0f172a;
-}
-
-.profile-right {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 12px;
-  flex: 1;
-}
-
-.footer {
-  color: white;
-}
-
-@media (max-width: 500px) {
-  .profile-right {
-    grid-template-columns: 1fr;
-  }
-}
-
-.stat-card {
-  background: rgba(26, 35, 64, 0.4);
-  border: 2px solid #7dd3fc;
-  border-radius: 1px;
-  padding: 12px 16px;
-  font-size: 0.95rem;
-  font-weight: 500;
-  color: #e2e8f0;
-}
-
-.stat-card strong {
-  color: #e2e8f0;
-  font-weight: 700;
-}
-
-/* XP Card */
-.xp-card {
-  grid-column: 1 / -1;
+.profile-form .profile-save {
+  background: #7dd3fc;
+  border-color: #7dd3fc;
+  color: #0f172a;
 }
 
 .xp-track {
   width: 100%;
   height: 8px;
-  background: #e2e8f0;
+  background: rgba(226, 232, 240, 0.2);
   border-radius: 10px;
-  margin-top: 6px;
+  margin: 6px 0;
   overflow: hidden;
-  border: 1px solid #cbd5e1;
 }
 
 .xp-fill {
@@ -153,6 +146,19 @@
   background: #3b82f6;
   border-radius: 10px;
   transition: width 0.3s ease;
+}
+
+.current-quest-info {
+  font-size: 0.88rem;
+  font-weight: 500;
+  color: #cbd5e1;
+  margin-top: 2px;
+}
+
+a.more-toggle {
+  display: inline-block;
+  text-decoration: none;
+  font-size: 0.85rem;
 }
 
 #timer {
@@ -296,20 +302,12 @@
   font-weight: 400;
 }
 
-#profile-form p {
-  color: #e2e8f0;
-}
-
-#time-left-in-day {
-  color: #e2e8f0;
-}
-
 /* Timer */
 .timer-status {
   font-size: 0.9rem;
   font-weight: 600;
-  color: #475569;
-  margin-bottom: 6px;
+  color: #cbd5e1;
+  text-align: center;
 }
 
 #timerDisplay {
@@ -322,24 +320,54 @@
   letter-spacing: 2px;
 }
 
-#timerMinutes {
-  width: 80px;
-  padding: 6px 10px;
-  border: 2px solid #cbd5e1;
-  border-radius: 8px;
-  font-size: 14px;
-  font-weight: 600;
-  display: block;
-  margin: 0 auto 10px;
-  background: #ffffff;
+.timer-set {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 12px;
 }
 
-.focus-quest-label {
-  display: block;
-  font-size: 0.8rem;
+.timer-set button {
+  min-width: 44px;
+  min-height: 40px;
+  background: transparent;
+  border: 1px solid #4b5563;
+  border-radius: 8px;
+  color: #e2e8f0;
+  font-size: 0.9rem;
   font-weight: 600;
-  color: #94c5e0;
-  margin-bottom: 4px;
+  cursor: pointer;
+}
+
+.timer-set button.chosen {
+  border-color: #7dd3fc;
+  color: #7dd3fc;
+}
+
+.timer-set button:disabled,
+.timer-buttons button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+.timer-set label {
+  font-size: 0.85rem;
+  color: #cbd5e1;
+}
+
+#timerMinutes {
+  width: 64px;
+  min-height: 40px;
+  padding: 6px 8px;
+  border: 1px solid #4b5563;
+  border-radius: 8px;
+  font-size: 1rem;
+  font-weight: 600;
+  background: #0b1020;
+  color: #ffffff;
+  color-scheme: dark;
 }
 
 #focusQuestSelect {
@@ -576,27 +604,8 @@
     font-size: 1.5rem;
   }
 
-  .profile-panel {
-    flex-direction: column;
-    align-items: center;
-    padding: 18px;
-    gap: 18px;
-    color: #e2e8f0;
-    border-color: #7dd3fc;
-  }
-
-  .profile-left {
-    min-width: unset;
-    width: 100%;
-  }
-
-  .profile-picture {
-    max-width: 80px;
-    max-height: 80px;
-  }
-
-  .profile-form {
-    max-width: 100%;
+  .dashboard {
+    padding: 14px 16px;
   }
 
   .home-grid {
@@ -609,26 +618,5 @@
 
   .home-card {
     padding: 14px 16px;
-  }
-}
-
-@media (max-width: 600px) {
-  .profile-panel {
-    flex-direction: column;
-    align-items: stretch;
-  }
-
-  .profile-left {
-    width: 100%;
-  }
-
-  .profile-right {
-    grid-template-columns: 1fr;
-    width: 100%;
-  }
-
-  .stat-card {
-    padding: 12px;
-    font-size: 1rem;
   }
 }

@@ -1,7 +1,5 @@
 /* Variables */
-const activeQuestCount = document.getElementById("activeQuestCount");
-const completedQuestCount = document.getElementById("completedQuestCount");
-const completionRate = document.getElementById("completionRate");
+const questsDone = document.getElementById("questsDone");
 const completeCurrentQuest = document.getElementById("completeCurrentQuest");
 const currentQuestElement = document.getElementById("current-quest");
 const timerDisplay = document.getElementById("timerDisplay");
@@ -52,10 +50,13 @@ refreshUserScopedData();
 
 
 const cancelCurrentQuest = document.getElementById("cancelCurrentQuest");
+const moreCurrentQuest = document.getElementById("moreCurrentQuest");
+let currentMoreFor = null;   // quest whose ⋯ buttons are open
+let currentNotesFor = null;  // quest whose notes are open
+let anytimeMoreFor = null;
+let anytimeNotesFor = null;
 const detailsCurrentQuest = document.getElementById("detailsCurrentQuest");
 const currentQuestDetails = document.getElementById("currentQuestDetails");
-const cards = document.querySelectorAll(".stat-card")
-const xpCard = document.getElementById("xp")
 const timeLeftInDay = document.getElementById("time-left-in-day")
 
 // Adds the clickable "+N more" / "Show less" line under a list card
@@ -73,10 +74,7 @@ function addMoreToggle(element, total, key) {
 
 function renderQuestList(element, quests, key) {
   element.innerHTML = "";
-  if (quests.length === 0) {
-    element.innerHTML = "<em>None</em>";
-    return;
-  }
+  document.getElementById(key + "Card").hidden = quests.length === 0;
 
   const visible = expanded[key] ? quests : quests.slice(0, PREVIEW_COUNT);
   visible.forEach((q) => {
@@ -90,10 +88,7 @@ function renderQuestList(element, quests, key) {
 
 function renderAnytimeList(element, list) {
   element.innerHTML = "";
-  if (list.length === 0) {
-    element.innerHTML = "<em>None</em>";
-    return;
-  }
+  document.getElementById("anytimeCard").hidden = list.length === 0;
 
   const visible = expanded.anytime ? list : list.slice(0, PREVIEW_COUNT);
   visible.forEach((quest, index) => {
@@ -115,8 +110,8 @@ function renderAnytimeList(element, list) {
 
     const notesBox = document.createElement("div");
     notesBox.className = "anytime-notes-box";
-    notesBox.hidden = true;
-    notesBox.textContent = quest.notes ? quest.notes : "No notes for this quest.";
+    notesBox.hidden = !(quest.notes && anytimeNotesFor === quest.createdAt);
+    notesBox.textContent = quest.notes || "";
 
     const doneBtn = document.createElement("button");
     doneBtn.className = "anytime-complete";
@@ -137,7 +132,7 @@ function renderAnytimeList(element, list) {
 
     const cancelBtn = document.createElement("button");
     cancelBtn.className = "anytime-cancel";
-    cancelBtn.textContent = "Cancel";
+    cancelBtn.textContent = "Cancel today";
     cancelBtn.onclick = () => {
       cancelQuest(quest);
       updateDashboard();
@@ -145,15 +140,33 @@ function renderAnytimeList(element, list) {
 
     const notesBtn = document.createElement("button");
     notesBtn.className = "anytime-notes";
-    notesBtn.textContent = "Notes";
+    notesBtn.textContent = notesBox.hidden ? "Notes" : "Hide";
     notesBtn.onclick = () => {
       notesBox.hidden = !notesBox.hidden;
+      anytimeNotesFor = notesBox.hidden ? null : quest.createdAt;
       notesBtn.textContent = notesBox.hidden ? "Notes" : "Hide";
     };
 
+    // Cancel and Notes are behind ⋯
+    const moreBtn = document.createElement("button");
+    moreBtn.className = "anytime-notes";
+    moreBtn.textContent = "⋯";
+    moreBtn.setAttribute("aria-label", "More");
+    const showMore = () => {
+      const open = anytimeMoreFor === quest.createdAt;
+      cancelBtn.hidden = !open;
+      notesBtn.hidden = !open || !quest.notes;
+      moreBtn.setAttribute("aria-expanded", String(open));
+    };
+    moreBtn.onclick = () => {
+      anytimeMoreFor = anytimeMoreFor === quest.createdAt ? null : quest.createdAt;
+      showMore();
+    };
+    showMore();
+
     const actions = document.createElement("div");
     actions.className = "anytime-actions";
-    actions.append(doneBtn, skipBtn, cancelBtn, notesBtn);
+    actions.append(doneBtn, skipBtn, moreBtn, cancelBtn, notesBtn);
 
     row.append(name, actions, notesBox);
     element.appendChild(row);
@@ -215,6 +228,18 @@ function skipQuest(quest) {
 
   window.dispatchEvent(new CustomEvent("questStateChanged"));
 }
+// Cancel and Notes are behind ⋯. What is open stays open while the page redraws.
+function showCurrentMore(mission) {
+  const open = currentMoreFor === mission.createdAt;
+  const notesOpen = !!mission.notes && currentNotesFor === mission.createdAt;
+  moreCurrentQuest.setAttribute("aria-expanded", String(open));
+  cancelCurrentQuest.hidden = !open;
+  detailsCurrentQuest.hidden = !open || !mission.notes;
+  detailsCurrentQuest.textContent = notesOpen ? "Hide" : "Notes";
+  currentQuestDetails.textContent = mission.notes || "";
+  currentQuestDetails.hidden = !notesOpen;
+}
+
 function updateDashboard() {
   const todayQuests = (JSON.parse(localStorage.getItem(user + "_savedQuests")) || []).filter((quest) => { return isQuestScheduledToday(quest) && !isQuestPausedFromHome(quest); });
   const mission = getCurrentMission();
@@ -243,17 +268,22 @@ function updateDashboard() {
       ongoingBadge.textContent = "🟢 Ongoing";
       header.appendChild(ongoingBadge);
     }
-    currentQuestElement.append(header, `${mission.priority} Priority`);
+    const late = !mission.noTime && getQuestTimeState(mission) === "overdue" && !isQuestOngoing(mission);
+    const time = mission.startTime ? formatTime(mission.startTime) + (mission.endTime ? ` – ${formatTime(mission.endTime)}` : "") : "";
+    const info = document.createElement("div");
+    info.className = "current-quest-info";
+    info.textContent = [late ? "🔴 Overdue" : "", time, `${mission.priority} priority`].filter(Boolean).join(" · ");
+    currentQuestElement.append(header, info);
     completeCurrentQuest.hidden = false;
     ongoingCurrentQuest.hidden = false;
     ongoingCurrentQuest.textContent = isQuestOngoing(mission) ? "Stop" : "Ongoing";
     ongoingCurrentQuest.classList.toggle("active", isQuestOngoing(mission));
     skipCurrentQuest.hidden = false;
-    cancelCurrentQuest.hidden = false;
-    detailsCurrentQuest.hidden = false;
-    currentQuestDetails.textContent = mission.notes ? mission.notes : "No notes for this quest.";
+    moreCurrentQuest.hidden = false;
+    showCurrentMore(mission);
   } else {
-    currentQuestElement.textContent = "None";
+    currentQuestElement.textContent = "Nothing right now.";
+    moreCurrentQuest.hidden = true;
     completeCurrentQuest.hidden = true;
     ongoingCurrentQuest.hidden = true;
     ongoingCurrentQuest.classList.remove("active");
@@ -264,6 +294,7 @@ function updateDashboard() {
   }
 
   const overdueQuests = todayQuests.filter((quest) => {
+    if (mission && quest.createdAt === mission.createdAt) return false; // it is already on top, marked Overdue
     return quest.status === "active" && !quest.cancelledToday && getQuestTimeState(quest) === "overdue";
   });
 
@@ -284,16 +315,10 @@ function updateDashboard() {
   // Quest Stats
   // =====================
 
-  const active = todayQuests.filter((q) => !q.completed).length;
-
   const completed = todayQuests.filter((q) => q.completed).length;
 
-  const completion =
-    todayQuests.length === 0 ? 0 : Math.round((completed / todayQuests.length) * 100);
-
-  activeQuestCount.textContent = `Active Quests: ${active}`;
-  completedQuestCount.textContent = `Completed Quests: ${completed}`;
-  completionRate.textContent = `Completion Rate: ${completion}%`;
+  questsDone.textContent = `${completed} of ${todayQuests.length} quests done`;
+  updateTimeTill();
 
   refreshFocusQuestList();
 }
@@ -345,8 +370,17 @@ cancelCurrentQuest.onclick = function () {
 };
 
 detailsCurrentQuest.onclick = function () {
-  currentQuestDetails.hidden = !currentQuestDetails.hidden;
-  detailsCurrentQuest.textContent = currentQuestDetails.hidden ? "Notes" : "Hide";
+  const mission = getCurrentMission();
+  if (!mission) return;
+  currentNotesFor = currentNotesFor === mission.createdAt ? null : mission.createdAt;
+  showCurrentMore(mission);
+};
+
+moreCurrentQuest.onclick = function () {
+  const mission = getCurrentMission();
+  if (!mission) return;
+  currentMoreFor = currentMoreFor === mission.createdAt ? null : mission.createdAt;
+  showCurrentMore(mission);
 };
 
 updateDashboard();
@@ -680,6 +714,15 @@ resetTimer.onclick = function () {
   saveFocusSession();
 };
 
+// 15 / 30 / 45 / 60: one tap sets the time
+document.querySelectorAll("#timerSet button").forEach((button) => {
+  button.onclick = () => {
+    if (running) return;
+    timerMinutes.value = button.dataset.minutes;
+    timerMinutes.onchange();
+  };
+});
+
 timerMinutes.onchange = function () {
   if (!running) {
     timeLeft = Number(timerMinutes.value) * 60;
@@ -726,11 +769,16 @@ function setTimerStatus(state) {
       break;
 
     default:
-      timerStatus.textContent = "⚪ Ready";
+      timerStatus.textContent = "";
   }
 }
 function updateTimerButtons() {
   pauseTimer.disabled = !running;
+  timerMinutes.disabled = running;
+  document.querySelectorAll("#timerSet button").forEach((button) => {
+    button.disabled = running;
+    button.classList.toggle("chosen", button.dataset.minutes === timerMinutes.value);
+  });
 
   if (running) {
     startTimer.disabled = true;
@@ -738,7 +786,7 @@ function updateTimerButtons() {
   } else {
     startTimer.disabled = false;
 
-    if (timeLeft > 0) {
+    if (timeLeft > 0 && timeLeft < Number(timerMinutes.value) * 60) {
       startTimer.textContent = "Resume";
     } else {
       startTimer.textContent = "Start";
@@ -757,17 +805,15 @@ function updateTimeLeft() {
   const date = new Date()
   const hours = date.getHours()
   const minutes = date.getMinutes()
-  const seconds = date.getSeconds()
   const minutesPassed = hours * 60 + minutes
   const minutesLeft = 1440 - minutesPassed
   const hoursLeft = Math.floor(minutesLeft / 60)
   const minsLeft = minutesLeft % 60
-  const secondsLeft = 60 - seconds
-  const secsLeft = secondsLeft % 60
-  timeLeftInDay.textContent = `${hoursLeft}h : ${minsLeft}m : ${secsLeft}`
+  timeLeftInDay.textContent = `${hoursLeft}h ${minsLeft}m left today`
 }
 
 
+updateTimeLeft()
 setInterval(updateTimeLeft, 1000)
 
 /* Calculates how much time is till a quest starts */
@@ -789,8 +835,11 @@ function updateTimeTill() {
   const totalSeconds = Math.floor(diff / 1000)
   const hoursLeft = Math.floor(totalSeconds / 3600)
   const minutesLeft = Math.floor((totalSeconds % 3600) / 60)
-  const secondsLeft = totalSeconds % 60
-  timeTill.textContent = `${hoursLeft}h: ${minutesLeft}m : ${secondsLeft} `
+  if (totalSeconds < 0) {
+    timeTill.textContent = ""
+    return
+  }
+  timeTill.textContent = hoursLeft > 0 ? `in ${hoursLeft}h ${minutesLeft}m` : minutesLeft > 0 ? `in ${minutesLeft}m` : "in under 1m"
 }
 
 setInterval(updateTimeTill, 1000)

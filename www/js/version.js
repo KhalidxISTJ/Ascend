@@ -7,6 +7,30 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.4.0 Alpha",
+      date: "2026-12-26",
+      summary: "Due dates for school and a much shorter Home page.",
+      sections: [
+        {
+          title: "New",
+          items: [
+            "Due dates in Misc: add homework and exams, or paste a whole syllabus. The phone reminds you 3 days before and the day before at 5 PM.",
+            "Home shows what is due in the next two weeks.",
+            "Copy my data in the death counter: every death as text, ready to paste.",
+            "Focus timer: tap 15, 30, 45 or 60.",
+          ],
+        },
+        {
+          title: "Cleaner Home",
+          items: [
+            "Choose file, the name box and Save are gone. Tap the pencil to change your name or picture.",
+            "All the number boxes are now a few short lines.",
+            "Current Quest is first. Empty cards are hidden. Cancel and Notes are behind the three dots.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.3.0 Alpha",
       date: "2026-12-26",
       summary: "A Fortnite death counter and a morning alarm that tries longer.",

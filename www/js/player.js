@@ -3,7 +3,7 @@ const xpNumberSpan = document.getElementById("xp-number");
 const xpFill = document.getElementById("xp-fill");
 const profileImage = document.getElementById("profile-img");
 const profileImageInput = document.getElementById("profile-picture");
-const APP_VERSION = "v1.1.4 live";
+const APP_VERSION = "v1.4.0"; // the badge: keep it the same as the top entry in version.js
 const versionElement = document.getElementById("version");
 const currentUser = localStorage.getItem("currentUserEmail");
 const sideBarName = document.getElementById("sidebar-username")
@@ -42,6 +42,12 @@ function shrinkPicture(dataUrl) {
     });
 }
 
+function showPicture(src) {
+    if (!profileImage || !src) return;
+    profileImage.src = src;
+    profileImage.hidden = false;
+}
+
 // Once: shrink a big picture that was saved before this existed. The full-size one stays on this device.
 async function shrinkSavedPicture() {
     loadPlayer();
@@ -53,7 +59,7 @@ async function shrinkSavedPicture() {
     if (playerData.profileImage !== big) return; // changed meanwhile
     playerData.profileImage = small;
     savePlayer();
-    if (profileImage) profileImage.src = small;
+    showPicture(small);
     try { localStorage.setItem(currentUser + "_profileImageBackup", big); } catch (e) { }
 }
 
@@ -62,12 +68,13 @@ if (profileImage && typeof whenSyncReady === "function") {
 }
 
 if (profileImage && profileImageInput) {
-    profileImage.addEventListener("click", function () {
+    document.getElementById("change-picture").addEventListener("click", function () {
         profileImageInput.click();
     });
 
     profileImageInput.addEventListener("change", function () {
         const file = profileImageInput.files[0];
+        const clearChoice = () => { profileImageInput.value = ""; }; // so the same file can be picked again
 
         if (!file) {
             return;
@@ -85,10 +92,12 @@ if (profileImage && profileImageInput) {
 
             savePlayer();
 
-            profileImage.src = playerData.profileImage;
+            showPicture(playerData.profileImage);
+            closeProfileForm();
         };
 
         reader.readAsDataURL(file);
+        clearChoice();
     });
 }
 
@@ -149,7 +158,7 @@ function getXPRequired(level) {
 
 function updateUI() {
     if (levelElement) {
-        levelElement.textContent = "Level: " + playerData.level;
+        levelElement.textContent = "Level " + playerData.level;
     }
 
     if (xpNumberSpan) {
@@ -244,9 +253,7 @@ loadPlayer();
 
 updateUI();
 
-if (profileImage && playerData.profileImage) {
-    profileImage.src = playerData.profileImage;
-}
+showPicture(playerData.profileImage);
 
 if (sideBarName) {
     sideBarName.textContent = playerData.name;
@@ -261,15 +268,27 @@ const displayName = document.getElementById("display-name");
 
 const profileForm = document.getElementById("profile-form");
 
-if (displayName) {
-    displayName.textContent = "Name: " + playerData.name;
+function showName() {
+    if (displayName) displayName.textContent = playerData.name || "Add your name";
 }
 
+function closeProfileForm() {
+    if (profileForm) profileForm.hidden = true;
+}
+
+showName();
+
 if (profileForm && nameInput) {
+    document.getElementById("edit-profile").addEventListener("click", function () {
+        profileForm.hidden = !profileForm.hidden;
+        if (profileForm.hidden) return;
+        nameInput.value = playerData.name || "";
+        nameInput.focus();
+    });
+    document.getElementById("cancel-profile").addEventListener("click", closeProfileForm);
+
     profileForm.addEventListener("submit", function (event) {
         event.preventDefault();
-
-        console.log("Profile form submitted");
 
         const newName = nameInput.value.trim();
 
@@ -278,9 +297,11 @@ if (profileForm && nameInput) {
 
             savePlayer();
 
-            if (displayName) {
-                displayName.textContent = "Name: " + playerData.name;
-            }
+            showName();
+            const sidebarName = document.getElementById("sidebar-username");
+            if (sidebarName) sidebarName.textContent = playerData.name;
         }
+
+        closeProfileForm();
     });
 }

@@ -1,0 +1,43 @@
+/* Due dates (Misc tab) and the "Due soon" card on Home */
+.dl-wrap { max-width: 640px; margin: 0 auto; padding: 12px 16px 80px; color: #e5e7eb; }
+.dl-top { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
+.dl-top h2 { flex: 1; font-size: 1.4rem; color: #fff; }
+.dl-tools { display: flex; gap: 8px; margin-bottom: 8px; }
+.dl-tools .dl-btn { flex: 1; }
+.dl-btn { font: inherit; font-size: 0.9rem; font-weight: 600; min-height: 42px; padding: 8px 14px; border-radius: 10px;
+  border: 1px solid #4b5563; background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
+  display: inline-flex; align-items: center; justify-content: center; }
+.dl-btn:disabled { opacity: 0.45; cursor: default; }
+.dl-primary { background: #4f5fe8; border-color: #4f5fe8; color: #fff; }
+.dl-danger { color: #fca5a5; border-color: #7f1d1d; margin-left: auto; }
+.dl-muted { color: #9ca3af; font-size: 0.88rem; }
+.dl-example { white-space: pre-line; font-family: ui-monospace, monospace; font-size: 0.8rem; background: #0b1020; border-radius: 9px; padding: 10px; }
+.dl-said { min-height: 1.4em; color: #86efac; font-size: 0.9rem; }
+.dl-head { font-size: 0.95rem; color: #cbd5e1; margin: 16px 0 8px; }
+summary.dl-head { cursor: pointer; }
+.dl-row { display: flex; align-items: center; gap: 10px; background: #161d33; border: 1px solid #2b3555; border-radius: 12px; padding: 10px 12px; margin-bottom: 8px; }
+.dl-main-part { display: flex; align-items: center; gap: 12px; flex: 1; min-width: 0; min-height: 40px; cursor: pointer; }
+.dl-main-part input { width: 22px; height: 22px; flex: none; accent-color: #22c55e; }
+.dl-text { display: flex; flex-direction: column; min-width: 0; }
+.dl-title { font-weight: 600; color: #fff; overflow-wrap: anywhere; }
+.dl-sub { font-size: 0.8rem; color: #a3aec2; overflow-wrap: anywhere; }
+.dl-when { font-size: 0.82rem; font-weight: 700; color: #cbd5e1; white-space: nowrap; }
+.dl-soon .dl-when { color: #fde68a; }
+.dl-now .dl-when { color: #fdba74; }
+.dl-late .dl-when { color: #fca5a5; }
+.dl-done .dl-title { text-decoration: line-through; color: #9ca3af; }
+.dl-row .dl-btn { min-height: 38px; padding: 6px 10px; font-size: 0.82rem; }
+.dl-modal { position: fixed; inset: 0; z-index: 3000; background: rgba(5, 8, 18, 0.85); display: flex; align-items: center; justify-content: center; padding: 16px; overflow: auto; }
+.dl-modal[hidden] { display: none; }
+.dl-box { width: 100%; max-width: 440px; background: #161d33; border: 1px solid #2b3555; border-radius: 16px; padding: 20px; color: #e5e7eb;
+  display: flex; flex-direction: column; gap: 12px; margin: auto; }
+.dl-box h3 { color: #fff; }
+.dl-box label { display: flex; flex-direction: column; gap: 5px; font-size: 0.9rem; }
+.dl-box label.dl-check { flex-direction: row; align-items: center; gap: 8px; }
+.dl-box label.dl-check input { width: 20px; height: 20px; }
+.dl-box label:not(.dl-check) input, .dl-box textarea { font: inherit; font-size: 1rem; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; width: 100%; color-scheme: dark; }
+.dl-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.dl-error { color: #fca5a5; font-size: 0.85rem; }
+
+/* On Home the rows sit inside a card already */
+.home-card .dl-row { background: none; border: 0; border-radius: 0; padding: 4px 0; margin: 0; }

@@ -6,6 +6,9 @@
   border: 1px solid #4b5563; background: transparent; color: #e5e7eb; cursor: pointer; text-decoration: none;
   display: inline-flex; align-items: center; justify-content: center; }
 .dc-btn:disabled { opacity: 0.4; cursor: default; }
+.dc-copy { width: 100%; margin-top: 14px; }
+.dc-text { width: 100%; margin-top: 10px; padding: 10px; border-radius: 9px; border: 1px solid #4b5563; background: #0b1020; color: #fff; font: 0.8rem ui-monospace, monospace; }
+.dc-text[hidden] { display: none; }
 .dc-danger { color: #fca5a5; border-color: #7f1d1d; margin-top: 14px; }
 .dc-ask { margin: 16px 0 10px; font-size: 1.05rem; font-weight: 600; }
 .dc-causes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }

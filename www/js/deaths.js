@@ -122,6 +122,60 @@
     said.textContent = `Removed: ${nameOf(last.cause)}.`;
   };
 
+  // ---------- everything as plain text, to paste into a chat ----------
+
+  function exportText() {
+    const list = load().slice().sort((a, b) => a.at - b.at);
+    const causes = allCauses(list);
+    const day = (at) => new Date(at).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric", year: "numeric" });
+    const time = (at) => new Date(at).toLocaleTimeString("en-US", { hour: "numeric", minute: "2-digit" });
+    const lines = ["My Fortnite deaths", `Total: ${list.length} (${day(list[0].at)} to ${day(list[list.length - 1].at)})`, ""];
+
+    const last = list.slice(-WINDOW);
+    lines.push(`By reason (all, then last ${last.length}):`);
+    causes
+      .map((c) => ({ ...c, all: list.filter((d) => d.cause === c.id).length, recent: last.filter((d) => d.cause === c.id).length }))
+      .filter((c) => c.all)
+      .sort((a, b) => b.all - a.all)
+      .forEach((c) => {
+        const own = c.id.startsWith(OWN) && c.fix ? ` | my fix: ${c.fix}` : "";
+        lines.push(`- ${c.name}: ${c.all} (${Math.round((c.all / list.length) * 100)}%), ${c.recent}${own}`);
+      });
+
+    lines.push("", "Every death, in order:");
+    let shown = "";
+    list.forEach((d) => {
+      if (day(d.at) !== shown) {
+        shown = day(d.at);
+        lines.push(`${shown} (${list.filter((x) => day(x.at) === shown).length})`);
+      }
+      lines.push(`  ${time(d.at)} ${nameOf(d.cause)}`);
+    });
+    return lines.join("\n");
+  }
+
+  const exportBox = document.getElementById("dcExport");
+  const copyButton = document.getElementById("dcCopy");
+  const textBox = document.getElementById("dcText");
+
+  copyButton.onclick = async () => {
+    const text = exportText();
+    let copied = false;
+    try {
+      await navigator.clipboard.writeText(text);
+      copied = true;
+    } catch (e) {
+      // Some phones refuse that: copy from the box instead, and leave it open to copy by hand
+      textBox.value = text;
+      textBox.hidden = false;
+      textBox.select();
+      try { copied = document.execCommand("copy"); } catch (e2) { }
+    }
+    if (copied) textBox.hidden = true;
+    copyButton.textContent = copied ? "Copied! Now paste it in the chat" : "Copy the text below";
+    setTimeout(() => { copyButton.textContent = "Copy my data"; }, 4000);
+  };
+
   clear.onclick = () => {
     if (!confirm("Delete every death you marked? This can't be undone.")) return;
     save([]);
@@ -139,6 +193,8 @@
     drawButtons(list);
     undo.disabled = !ready || !list.length;
     clear.hidden = !list.length;
+    exportBox.hidden = !list.length;
+    textBox.hidden = true;
     clear.disabled = !ready;
 
     result.innerHTML = "";
