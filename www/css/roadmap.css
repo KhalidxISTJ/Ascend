@@ -1835,3 +1835,43 @@
 .skill-step.is-collapsed {
   align-items: center;
 }
+
+/* "Move to..." on a skill */
+.inspector-actions { flex-wrap: wrap; }
+
+#moveSkillBox {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+#moveSkillBox label {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  font-size: 0.9rem;
+}
+
+#moveSkillBox select {
+  width: 100%;
+  min-height: 44px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 10px;
+  background: var(--c-2b3358, #2b3358);
+  color: #eef1ff;
+  font: inherit;
+  font-size: 16px;
+}
+
+#moveSkillBox button {
+  min-height: 44px;
+  border: 0;
+  border-radius: 10px;
+  background: #ffffff;
+  color: #111827;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}

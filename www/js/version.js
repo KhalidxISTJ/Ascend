@@ -7,6 +7,19 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.14.1 Alpha",
+      date: "2026-12-27",
+      summary: "Rename and move skills on the Roadmap.",
+      sections: [
+        {
+          items: [
+            "Rename a skill with a button on its page.",
+            "Move to... puts a skill under another one, with all its steps and sub-skills.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.14.0 Alpha",
       date: "2026-12-27",
       summary: "New sidebar, easier Library on the phone, and a real app icon.",

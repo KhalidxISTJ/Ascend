@@ -179,16 +179,98 @@ function renameSkill(id) {
 
   if (!skill) return;
 
-  const newName = prompt("New skill name:", skill.name);
+  const newName = (prompt("New skill name:", skill.name) || "").trim();
 
-  if (!newName) return;
+  if (!newName || newName === skill.name) return;
 
   skill.name = newName;
 
-  saveSkillTree();
+  saveByPerson();
 
   renderInspector();
   renderRoadmap();
+}
+
+// saveSkillTree does not tell the cloud during the first 2 seconds (the page saves by itself then).
+// Something he tapped himself always counts, once the first sync is done.
+function saveByPerson() {
+  if (window.syncReady) skillTreeSyncReady = true;
+  saveSkillTree();
+}
+
+// Moves a skill with all its steps and sub-skills. newParentId "" = the top of the roadmap.
+function moveSkill(id, newParentId) {
+  const skill = findSkillById(skillTree, id);
+  const target = newParentId ? findSkillById(skillTree, newParentId) : null;
+
+  // Never into itself or into one of its own sub-skills
+  if (!skill || (newParentId && !target)) return;
+  if (target && (target === skill || findSkillById(skill.children, target.id))) return;
+
+  const parent = findParent(skillTree, id);
+  if (parent === target) return;
+
+  if (parent) parent.children = parent.children.filter((child) => child !== skill);
+  else skillTree = skillTree.filter((node) => node !== skill);
+
+  if (target) target.children.push(skill);
+  else skillTree.push(skill);
+
+  saveByPerson();
+
+  // Stay on the skill, with the way back leading through its new place
+  const path = [skill];
+  for (let up = findParent(skillTree, id); up; up = findParent(skillTree, up.id)) path.unshift(up);
+  navigationStack = [makeRoot(), ...path];
+  currentSkill = skill;
+
+  renderInspector();
+  renderRoadmap();
+}
+
+// The list behind "Move to...": every place this skill can go
+function openMoveList(skill, afterElement) {
+  const old = document.getElementById("moveSkillBox");
+  if (old) {
+    old.remove();
+    return;
+  }
+
+  const parent = findParent(skillTree, skill.id);
+  const box = document.createElement("div");
+  box.id = "moveSkillBox";
+
+  const label = document.createElement("label");
+  label.textContent = "Put this skill under";
+  const select = document.createElement("select");
+  label.appendChild(select);
+
+  const add = (id, text, isHere) => {
+    const option = document.createElement("option");
+    option.value = id;
+    option.textContent = isHere ? `${text} (it is here now)` : text;
+    option.disabled = isHere;
+    select.appendChild(option);
+  };
+
+  add("", "My Roadmap (top)", !parent);
+  const list = (nodes, depth) => nodes.forEach((node) => {
+    if (node === skill) return; // leaves out its own sub-skills too
+    add(node.id, "\u00a0\u00a0\u00a0".repeat(depth) + node.name, node === parent);
+    list(node.children, depth + 1);
+  });
+  list(skillTree, 1);
+  select.selectedIndex = [...select.options].findIndex((option) => !option.disabled);
+
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = "Move";
+  button.disabled = select.selectedIndex < 0;
+  button.onclick = () => moveSkill(skill.id, select.value);
+
+  box.append(label, button);
+  afterElement.after(box);
+  select.focus();
 }
 
 function deleteSkill(id) {
@@ -1415,6 +1497,15 @@ function renderInspector() {
 
   buttonGroup.appendChild(editBtn);
 
+  const renameBtn = document.createElement("button");
+  renameBtn.textContent = "Rename";
+  renameBtn.onclick = () => renameSkill(currentSkill.id);
+  buttonGroup.appendChild(renameBtn);
+
+  const moveBtn = document.createElement("button");
+  moveBtn.textContent = "Move to...";
+  moveBtn.onclick = () => openMoveList(currentSkill, buttonGroup);
+  buttonGroup.appendChild(moveBtn);
 
   const deleteBtn = document.createElement("button");
 
