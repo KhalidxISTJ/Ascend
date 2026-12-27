@@ -7,6 +7,21 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.7.0 Alpha",
+      date: "2026-12-26",
+      summary: "A weekly review, ready for 2027.",
+      sections: [
+        {
+          items: [
+            "Weekly review in Misc: how much you finished, what you missed most, practice days, focus time and what is due.",
+            "Pick one thing to fix. Home shows it all next week, and the next review asks if you did it.",
+            "Write your goals for the year and see them every week.",
+            "Home reminds you on Sunday, and on Monday if you forgot.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.6.0 Alpha",
       date: "2026-12-26",
       summary: "A password for your private habits.",

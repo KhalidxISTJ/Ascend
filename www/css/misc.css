@@ -44,6 +44,10 @@
     background: linear-gradient(145deg, #14b8a6, #115e59);
 }
 
+.misc-icon-review {
+    background: linear-gradient(145deg, #22c55e, #14532d);
+}
+
 .misc-icon-deadlines {
     background: linear-gradient(145deg, #8b5cf6, #4c1d95);
 }

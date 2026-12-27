@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, maximum-scale=1.0,  initial-scale=1.0" />
+    <title>Weekly review</title>
+    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/navigation.css" />
+    <link rel="stylesheet" href="css/review.css" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+        href="https://fonts.googleapis.com/css2?family=Inter:ital,opsz,wght@0,14..32,100..900;1,14..32,100..900&family=Space+Grotesk:wght@300..700&display=swap"
+        rel="stylesheet" />
+    <!-- PWA -->
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="Images\icons\ascendLogo.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ascend" />
+    <meta name="theme-color" content="#0f0f1a" />
+
+    <!--SupaBase-->
+    <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+    <script src="js/supabase-config.js"></script>
+</head>
+
+<body data-page="review" data-mini-app="true">
+    <div id="nav-placeholder"></div>
+    <main class="rv-wrap" id="rvPage">
+        <div class="rv-top">
+            <a class="rv-btn" href="misc.html">&larr; Misc</a>
+            <h2>Weekly review</h2>
+        </div>
+        <div class="rv-week">
+            <button id="rvBack" class="rv-btn" type="button" aria-label="Week before">&lsaquo;</button>
+            <span id="rvTitle"></span>
+            <button id="rvNext" class="rv-btn" type="button" aria-label="Next week">&rsaquo;</button>
+        </div>
+        <div id="rvLast"></div>
+        <div id="rvNumbers"></div>
+        <section class="rv-card">
+            <div class="rv-head">
+                <h3>My goals</h3>
+                <button id="rvGoalsEdit" class="rv-btn" type="button" disabled>Edit</button>
+            </div>
+            <div id="rvGoals"></div>
+            <form id="rvGoalsForm" class="rv-form" hidden>
+                <textarea id="rvGoalsText" rows="6" maxlength="1500" aria-label="Your goals, one per line" placeholder="One goal per line"></textarea>
+                <button id="rvGoalsSave" class="rv-btn rv-main" type="submit" disabled>Save goals</button>
+            </form>
+        </section>
+        <section class="rv-card">
+            <h3>Next week</h3>
+            <form id="rvForm" class="rv-form" novalidate>
+                <label>What went well? (optional)
+                    <textarea id="rvWell" rows="2" maxlength="500"></textarea>
+                </label>
+                <label>The one thing to fix next week
+                    <input id="rvFix" type="text" maxlength="100" autocomplete="off" aria-describedby="rvError">
+                </label>
+                <label>What will you do about it? (optional)
+                    <input id="rvHow" type="text" maxlength="160" autocomplete="off">
+                </label>
+                <div id="rvError" class="rv-error" aria-live="polite"></div>
+                <button id="rvSave" class="rv-btn rv-main" type="submit" disabled>Save review</button>
+                <div id="rvSaid" class="rv-said" aria-live="polite"></div>
+            </form>
+        </section>
+    </main>
+
+    <script src="js/player.js"></script>
+    <script src="js/nav.js"></script>
+    <script src="js/review.js"></script>
+</body>
+
+</html>

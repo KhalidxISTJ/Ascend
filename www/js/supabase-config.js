@@ -52,6 +52,7 @@ const SYNC_FEATURES = {
     sleepRhythm: 'sleepRhythm',
     deaths: 'fortniteDeaths',
     deadlines: 'deadlines',
+    weeklyReviews: 'weeklyReviews',
 };
 
 function getPrefix() {
