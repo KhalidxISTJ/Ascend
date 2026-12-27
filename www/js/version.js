@@ -7,6 +7,21 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.5.0 Alpha",
+      date: "2026-12-26",
+      summary: "A new Calendar that works for any day.",
+      sections: [
+        {
+          items: [
+            "Calendar: see any day or week, with due dates, prayers and a line for the time now.",
+            "Quests at the same time sit next to each other, and clashes are listed so you can fix them.",
+            "Tap a quest in the Calendar to edit it.",
+            "Home: other quests happening right now show under Current Quest.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.4.0 Alpha",
       date: "2026-12-26",
       summary: "Due dates for school and a much shorter Home page.",

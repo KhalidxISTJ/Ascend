@@ -23,21 +23,30 @@
   <link
     href="https://fonts.googleapis.com/css2?family=Inter:wght@100..900&family=Space+Grotesk:wght@300..700&display=swap"
     rel="stylesheet" />
+
+  <!--SupaBase-->
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="js/supabase-config.js"></script>
 </head>
 
 <body data-page="calendar">
   <div id="nav-placeholder"></div>
 
-  <main class="calendar-page">
-    <h2>📅 Calendar</h2>
-    <div class="all-day">
-      <span>All Day</span>
-      <div id="all-day-events"></div>
+  <main class="cal-page">
+    <div class="cal-head">
+      <h2 id="calTitle"></h2>
+      <button id="calToday" class="cal-btn" type="button" hidden>Today</button>
+      <input id="calPick" type="date" aria-label="Go to a date" />
     </div>
-    <div class="calendar-wrapper">
-      <div class="time-column" id="time-column"></div>
-      <div class="event-column" id="event-column">
-      </div>
+    <div class="cal-weekrow">
+      <button id="calBack" class="cal-btn" type="button" aria-label="Week before">‹</button>
+      <div id="calWeek" class="cal-week"></div>
+      <button id="calNext" class="cal-btn" type="button" aria-label="Next week">›</button>
+    </div>
+    <div id="calTop"></div>
+    <div id="calInfo" class="cal-info" aria-live="polite" hidden></div>
+    <div id="calScroll" class="cal-scroll">
+      <div id="calGrid" class="cal-grid"></div>
     </div>
   </main>
 

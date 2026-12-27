@@ -304,6 +304,14 @@ function updateDashboard() {
   });
   anytimeQuests.sort((a, b) => anytimeSkipped.indexOf(a.createdAt) - anytimeSkipped.indexOf(b.createdAt));
 
+  // Other quests whose time is right now. They are in no other list, so name them here
+  const alsoNow = getTodaysQuests().filter((quest) => {
+    return quest !== mission && quest.status === "active" && !quest.cancelledToday && !quest.noTime && quest.startTime && getQuestTimeState(quest) === "active";
+  });
+  const alsoNowElement = document.getElementById("alsoNow");
+  alsoNowElement.hidden = alsoNow.length === 0;
+  alsoNowElement.textContent = "Also now: " + alsoNow.map((q) => q.name + (q.endTime ? ` (until ${formatTime(q.endTime)})` : "")).join(", ");
+
   renderQuestList(overdueQuestsElement, overdueQuests, "overdue");
   renderAnytimeList(anytimeQuestsElement, anytimeQuests);
 

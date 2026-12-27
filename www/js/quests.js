@@ -4801,6 +4801,24 @@ function openWizardForStepLink() {
   updateStepLinkBanner();
 }
 
+// Calendar "Edit" opens quests.html?edit=<createdAt>: open the maker with that quest
+function openWizardForEdit() {
+  let id = null;
+
+  try {
+    id = new URLSearchParams(window.location.search).get("edit");
+  } catch (e) {}
+
+  if (!id || !questCreator || !newQuestBtn) return;
+
+  try {
+    window.history.replaceState(null, "", window.location.pathname);
+  } catch (e) {}
+
+  const quest = quests.find((q) => String(q.createdAt) === id);
+  if (quest) startEditingQuest(quest);
+}
+
 // Library "+ Quest" opens quests.html?libPage=<pageId>: open the maker linked to that page
 function openWizardForPageLink() {
   let params;
@@ -4863,6 +4881,7 @@ function initializeQuestSystem() {
     scheduleQuestNotification();
     openWizardForStepLink();
     openWizardForPageLink();
+    openWizardForEdit();
     console.log("✅ Quest system fully reconciled. quests.length =", quests.length);
   }
 
