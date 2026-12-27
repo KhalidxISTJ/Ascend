@@ -2870,6 +2870,9 @@ if (addQuestBtn) {
       newQuest.status = editingQuest.status;
       newQuest.history = editingQuest.history || {};
       newQuest.skippedToday = editingQuest.skippedToday || false;
+      // Other days than before: xp-loss.js must not count days it did not run on yet
+      const plan = (q) => JSON.stringify([q.recurring, [...(q.repeatDays || [])].sort(), q.dueDate || ""]);
+      if (plan(newQuest) !== plan(editingQuest)) newQuest.lossFrom = getTodayDateKey();
 
       // Now merge everything
       Object.assign(editingQuest, newQuest);
@@ -2954,6 +2957,7 @@ function completeQuest(quest) {
     quest.history[today] = true;
   }
 
+  if (typeof xpCancelTakenBack === "function") xpCancelTakenBack(quest); // done after all: the cancel is not used
   giveQuestXP(quest);
   saveQuests();
   resolveChainedQuests(); // quests that follow this one slide or pull earlier, reminders are re-planned
@@ -2999,7 +3003,10 @@ function uncompleteQuest(quest) {
 
   // Take back the XP that completing gave
   const reward = getQuestXPReward(quest);
-  if (typeof removeXP === "function") removeXP(reward);
+  if (typeof removeXP === "function") {
+    if (!unlogXP(quest.createdAt, doneOn)) logXP(-reward, { name: `Undo: ${quest.name}`, id: quest.createdAt, kind: "undo" });
+    removeXP(reward);
+  }
   const skill =
     typeof findSkillByName === "function" && typeof skillTree !== "undefined"
       ? findSkillByName(skillTree, quest.type)
@@ -3071,9 +3078,11 @@ function skipQuest(quest) {
 
 function cancelQuest(quest) {
   if (!quest || quest.completed) return;
+  // Uses one of the free cancels of this week, or asks first if it will cost XP (xp-loss.js)
+  if (typeof xpCancelAllowed === "function" && !xpCancelAllowed(quest)) return;
 
   quest.cancelledToday = true;
-  quest.cancelledOn = getTodayDateKey(); // xp-loss.js: a cancelled day costs nothing
+  quest.cancelledOn = getTodayDateKey();
   quest.ongoingOn = null;
   saveQuests();
   renderQuests();
@@ -3532,7 +3541,7 @@ function giveQuestXP(quest) {
   const reward = getQuestXPReward(quest);
 
   if (typeof addXP === "function") {
-    addXP(reward);
+    addXP(reward, { name: quest.name, id: quest.createdAt, kind: "quest" });
   }
 
   const skill =

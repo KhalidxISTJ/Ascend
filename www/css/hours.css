@@ -46,3 +46,18 @@
 .pt-labels span { flex: 1; min-width: 0; text-align: center; font-size: 0.72rem; color: #a3aec2; }
 .lh-btn[hidden] { display: none; }
 .pt-help { margin-top: 12px; }
+
+/* XP & rewards uses the same look */
+.xp-net { font-size: 2.2rem; font-weight: 800; color: #fff; line-height: 1.3; }
+.xp-item { display: flex; align-items: baseline; gap: 10px; font-size: 0.92rem; padding: 7px 0; border-top: 1px solid var(--c-2b3555, #2b3555); }
+.xp-item span:first-child { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.xp-item small { display: block; color: #9ca3af; }
+.xp-item .plus, .xp-day .plus { color: #86efac; font-weight: 700; white-space: nowrap; }
+.xp-item .minus, .xp-day .minus { color: #fca5a5; font-weight: 700; white-space: nowrap; }
+.xp-day { border-top: 1px solid var(--c-2b3555, #2b3555); padding: 10px 0; }
+.lh-card .xp-day summary { display: flex; justify-content: space-between; gap: 10px; margin: 0; font-weight: 600; }
+.xp-reward { padding: 10px 0; border-top: 1px solid var(--c-2b3555, #2b3555); }
+.xp-reward p { overflow-wrap: anywhere; }
+.xp-reward.earned p:first-child { color: #86efac; font-weight: 700; }
+.xp-reward .lh-row { margin-top: 8px; }
+.xp-reward .lh-btn { min-height: 38px; padding: 6px 12px; font-size: 0.85rem; }

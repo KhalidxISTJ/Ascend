@@ -48,6 +48,10 @@
     background: linear-gradient(145deg, #22c55e, #14532d);
 }
 
+.misc-icon-xp {
+    background: linear-gradient(145deg, #eab308, #713f12);
+}
+
 .misc-icon-phone {
     background: linear-gradient(145deg, #fb923c, #7c2d12);
 }

@@ -7,6 +7,21 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.12.0 Alpha",
+      date: "2026-12-27",
+      summary: "XP log, your own rewards, and every missed repeating quest costs XP.",
+      sections: [
+        {
+          items: [
+            "XP & rewards in Misc: your net XP for every day and where it came from.",
+            "Set your own rewards for a level. Once earned, a reward stays earned even if your level drops.",
+            "Every repeating quest you miss now costs its XP, not only Must do. This starts the day after you update.",
+            "3 free cancels a week. After that, cancelling costs the same XP as missing it. Change the number in Settings.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.11.0 Alpha",
       date: "2026-12-27",
       summary: "Codex undo, search and reverse, and a streak warning.",

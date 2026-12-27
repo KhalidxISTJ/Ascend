@@ -500,12 +500,25 @@
     // Kept in the player data, so it is the same on every device (see xp-loss.js)
     function initXpLoss() {
         const box = byId("set-xp-loss");
+        const free = byId("set-free-cancels");
         box.disabled = true;
+        free.disabled = true;
         whenSyncReady(() => {
             loadPlayer();
             box.disabled = false;
             box.checked = !(playerData.xpLoss && playerData.xpLoss.off);
+            free.disabled = false;
+            free.value = getFreeCancels().allowed;
         });
+        free.onchange = () => {
+            loadPlayer();
+            const n = Number(free.value);
+            if (free.value !== "" && Number.isInteger(n) && n >= 0 && n <= 20) {
+                playerData.xpLoss = { ...(playerData.xpLoss || {}), freeCancels: n };
+                savePlayer();
+            }
+            free.value = getFreeCancels().allowed; // a wrong number goes back to the last good one
+        };
         box.onchange = () => {
             loadPlayer();
             const today = new Date();

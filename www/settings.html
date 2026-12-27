@@ -53,11 +53,18 @@
                 <h3>⚔️ XP</h3>
                 <div class="settings-row">
                     <div class="settings-text">
-                        <label class="settings-label" for="set-xp-loss">Lose XP for missed Must do quests</label>
-                        <div class="settings-help">A Must do quest you did not complete costs the XP it would have given.
-                            It is taken the next day. Cancelled and hidden quests cost nothing.</div>
+                        <label class="settings-label" for="set-xp-loss">Lose XP for missed quests</label>
+                        <div class="settings-help">A repeating or Must do quest you did not complete costs the XP it would have given.
+                            It is taken the next day. Hidden quests cost nothing.</div>
                     </div>
                     <input type="checkbox" class="switch" id="set-xp-loss">
+                </div>
+                <div class="settings-row">
+                    <div class="settings-text">
+                        <label class="settings-label" for="set-free-cancels">Free cancels a week</label>
+                        <div class="settings-help">After these, a cancelled quest costs its XP too. New every Monday.</div>
+                    </div>
+                    <input type="number" class="settings-number" id="set-free-cancels" min="0" max="20" step="1" inputmode="numeric">
                 </div>
             </section>
 

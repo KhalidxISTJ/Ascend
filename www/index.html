@@ -66,23 +66,27 @@
         </form>
       </div>
 
-      <!-- XP lost for Must do quests missed yesterday (xp-loss.js) -->
+      <!-- XP lost for quests missed yesterday (xp-loss.js) -->
       <div id="xpLoss" class="xp-loss" hidden>
-        <span id="xpLossText"></span>
+        <a id="xpLossText" href="xp.html"></a>
         <button id="xpLossClose" type="button" aria-label="Close">✕</button>
       </div>
 
       <!-- Weekly review: ready, or what to fix this week (review.js) -->
       <a id="weekLine" class="week-line" href="review.html" hidden></a>
 
+      <!-- A reward he earned and has not taken yet (xp.js) -->
+      <a id="rewardLine" class="week-line" href="xp.html" hidden></a>
+
       <!-- Evening: streaks that end tonight (index.js) -->
       <a id="streakLine" class="week-line streak-line" href="quests.html" hidden></a>
 
-      <!-- Small links: Codex cards due (index.js), library hours (hours.js), phone time (phone.js) -->
+      <!-- Small links: Codex cards due (index.js), library hours (hours.js), phone time (phone.js), XP today (xp.js) -->
       <div class="home-chips">
         <a id="cardsChip" href="codex.html" hidden></a>
         <a id="libraryChip" href="hours.html" hidden></a>
         <a id="phoneChip" href="phone.html" hidden></a>
+        <a id="xpChip" href="xp.html" hidden></a>
       </div>
 
       <!-- Home Grid -->
@@ -181,6 +185,7 @@
   <script src="js/review.js"></script>
   <script src="js/hours.js"></script>
   <script src="js/phone.js"></script>
+  <script src="js/xp.js"></script>
   <script src="js/nav.js"></script>
 </body>
 

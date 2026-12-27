@@ -3,7 +3,7 @@ const xpNumberSpan = document.getElementById("xp-number");
 const xpFill = document.getElementById("xp-fill");
 const profileImage = document.getElementById("profile-img");
 const profileImageInput = document.getElementById("profile-picture");
-const APP_VERSION = "v1.11.0"; // the badge: keep it the same as the top entry in version.js
+const APP_VERSION = "v1.12.0"; // the badge: keep it the same as the top entry in version.js
 const versionElement = document.getElementById("version");
 const currentUser = localStorage.getItem("currentUserEmail");
 const sideBarName = document.getElementById("sidebar-username")
@@ -174,16 +174,74 @@ function updateUI() {
 
         xpFill.style.width = percentage + "%";
     }
+
+    document.dispatchEvent(new Event("xpChanged")); // xp.js draws the log, the rewards and the Home links
+}
+
+// ======================
+// XP LOG
+// ======================
+// playerData.xpLog = { "YYYY-MM-DD": [{ t, xp, name, kind, id }] }, the last 30 days.
+// kind: "quest", "missed", "cancelled" or "back". A missed quest is written on the day it was missed.
+
+const XP_LOG_DAYS = 30;
+
+function xpDayKey(date) {
+    return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`;
+}
+
+function logXP(amount, source) {
+    if (!playerData.xpLog || typeof playerData.xpLog !== "object") playerData.xpLog = {};
+    const log = playerData.xpLog;
+    const now = new Date();
+    if (!playerData.xpLogFrom) playerData.xpLogFrom = xpDayKey(now);
+    const day = source.day || xpDayKey(now);
+    if (!Array.isArray(log[day])) log[day] = [];
+    log[day].push({ t: now.getTime(), xp: amount, name: source.name || "Other", kind: source.kind || "quest", id: source.id });
+    const oldest = xpDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - XP_LOG_DAYS + 1));
+    Object.keys(log).forEach((key) => { if (key < oldest) delete log[key]; });
+}
+
+// Undo: the line of that completion disappears again
+function unlogXP(id, day) {
+    const list = playerData.xpLog && playerData.xpLog[day];
+    if (!Array.isArray(list)) return false;
+    for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].id === id && list[i].kind === "quest") {
+            list.splice(i, 1);
+            return true;
+        }
+    }
+    return false;
+}
+
+// ======================
+// FREE CANCELS
+// ======================
+// playerData.xpLoss.cancels = [{ id, day }], the free cancels used this week (Monday to Sunday)
+
+function getFreeCancels() {
+    const loss = playerData.xpLoss || {};
+    const allowed = Number.isInteger(loss.freeCancels) ? loss.freeCancels : 3;
+    const now = new Date();
+    const monday = xpDayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - ((now.getDay() + 6) % 7)));
+    const used = (Array.isArray(loss.cancels) ? loss.cancels : []).filter((c) => c.day >= monday);
+    return { allowed, used, left: Math.max(0, allowed - used.length) };
 }
 
 // ======================
 // ADD XP
 // ======================
 
-function addXP(amount) {
+// source (optional): { name, id, kind, day }, for the XP log
+function addXP(amount, source) {
     if (amount <= 0) {
         return;
     }
+
+    if (source) logXP(amount, source);
+    // Highest level ever: a reward he earned stays earned when the level drops
+    playerData.bestLevel = Math.max(Number(playerData.bestLevel) || 1, playerData.level);
 
     playerData.xp += amount;
 
@@ -196,6 +254,8 @@ function addXP(amount) {
 
         xpRequired = getXPRequired(playerData.level);
     }
+
+    playerData.bestLevel = Math.max(playerData.bestLevel, playerData.level);
 
     savePlayer();
 
@@ -211,6 +271,7 @@ function removeXP(amount) {
         return;
     }
 
+    playerData.bestLevel = Math.max(Number(playerData.bestLevel) || 1, playerData.level);
     playerData.xp -= amount;
 
     while (playerData.xp < 0 && playerData.level > 1) {
@@ -239,6 +300,7 @@ function removeXP(amount) {
 function resetProgression() {
     playerData.level = 1;
     playerData.xp = 0;
+    playerData.bestLevel = 1;
 
     savePlayer();
 

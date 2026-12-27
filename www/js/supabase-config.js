@@ -55,6 +55,7 @@ const SYNC_FEATURES = {
     weeklyReviews: 'weeklyReviews',
     libraryHours: 'libraryHours',
     phoneTime: 'phoneTime',
+    rewards: 'rewards',
 };
 
 function getPrefix() {

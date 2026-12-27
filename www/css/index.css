@@ -173,9 +173,11 @@
   display: none;
 }
 
-.xp-loss span {
+.xp-loss a {
   flex: 1;
   min-width: 0;
+  color: inherit;
+  text-decoration: none;
 }
 
 .xp-loss button {
