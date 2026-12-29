@@ -7,6 +7,19 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.15.0 Alpha",
+      date: "2026-12-28",
+      summary: "Alarms show your why.",
+      sections: [
+        {
+          items: [
+            "Must do quests have a \"Why am I doing this?\" box. The alarm shows it in big text.",
+            "Write one reason per line to see a different one each day.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.14.1 Alpha",
       date: "2026-12-27",
       summary: "Rename and move skills on the Roadmap.",

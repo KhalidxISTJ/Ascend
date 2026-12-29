@@ -161,6 +161,9 @@ function ensureMustDoOverlay() {
     #mustDoOverlay .md-label { color: #9ca3af; font-size: 0.85rem; margin-top: 8px; }
     #mustDoOverlay .md-action { font-size: 1.25rem; padding: 12px 14px; border-radius: 10px;
       background: rgba(245,158,11,0.12); border-left: 3px solid #f59e0b; overflow-wrap: anywhere; }
+    #mustDoOverlay .md-why { font-size: 1.6rem; font-weight: 800; line-height: 1.25; padding: 14px 0; color: #fde68a;
+      overflow-wrap: anywhere; max-height: 40vh; overflow-y: auto; }
+    #mustDoOverlay .md-why span { display: block; margin-bottom: 4px; color: #9ca3af; font-size: 0.85rem; font-weight: 400; }
     #mustDoOverlay button { font: inherit; font-weight: 700; font-size: 1.1rem; border: 0; border-radius: 12px;
       padding: 16px; cursor: pointer; color: #fff; }
     #mustDoOverlay .md-start { background: #16a34a; }
@@ -185,6 +188,14 @@ function ensureMustDoOverlay() {
   return mustDoOverlay;
 }
 
+// The reason to show today: one line of quest.why, a different one each day
+function mustDoWhyToday(quest, now) {
+  const lines = String(quest.why || "").split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+  if (!lines.length) return "";
+  const day = Math.floor(Date.UTC(now.getFullYear(), now.getMonth(), now.getDate()) / 86400000);
+  return lines[day % lines.length];
+}
+
 function showMustDoScreen(quest, mode) {
   const overlay = ensureMustDoOverlay();
   const map = readMustDoState();
@@ -192,6 +203,8 @@ function showMustDoScreen(quest, mode) {
   const left = MUSTDO_MAX_SNOOZES - rec.snoozes;
   const time = quest.noTime ? "Anytime" : quest.endTime ? `${quest.startTime} – ${quest.endTime}` : `From ${quest.startTime}`;
   const action = quest.firstAction ? escapeQuestText(quest.firstAction) : "";
+  const why = escapeQuestText(mustDoWhyToday(quest, mustDoNow()));
+  const whyBox = why ? `<div class="md-why"><span>Why</span>${why}</div>` : "";
 
   if (mode === "checkin") {
     overlay.innerHTML = `
@@ -199,6 +212,7 @@ function showMustDoScreen(quest, mode) {
         <div class="md-tag">⚠️ Check-in</div>
         <div class="md-name">Still doing it?</div>
         <div class="md-time">${escapeQuestText(quest.name)}</div>
+        ${whyBox}
         <button class="md-start" data-action="yes">Yes, I'm doing it</button>
         <button class="md-no" data-action="no">No, not yet</button>
         <div class="md-note">It's the honest answer that counts.</div>
@@ -217,6 +231,7 @@ function showMustDoScreen(quest, mode) {
         <div class="md-tag">⚠️ Must do</div>
         <div class="md-name">${escapeQuestText(quest.name)}</div>
         <div class="md-time">${time}</div>
+        ${whyBox}
         ${action ? `<div class="md-label">Your first small action</div><div class="md-action">${action}</div>` : ""}
         ${startButton}
         ${snoozeButton}

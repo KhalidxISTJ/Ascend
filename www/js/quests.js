@@ -34,6 +34,7 @@ const questNotesElement = document.getElementById("questNotes")
 const questRemindInQuietElement = document.getElementById("questRemindInQuiet")
 const questMustDoElement = document.getElementById("questMustDo")
 const questFirstActionElement = document.getElementById("questFirstAction")
+const questWhyElement = document.getElementById("questWhy")
 const mustDoContainer = document.getElementById("mustDoContainer")
 const mustDoError = document.getElementById("mustDoError")
 const questTimingModeElement = document.getElementById("questTimingMode")
@@ -997,6 +998,7 @@ function migrateQuests() {
     }
     if (typeof quest.mustDo !== "boolean") { quest.mustDo = false; changed = true; }
     if (typeof quest.firstAction !== "string") { quest.firstAction = ""; changed = true; }
+    if (typeof quest.why !== "string") { quest.why = ""; changed = true; }
     if (typeof quest.hiddenUntil !== "string") { quest.hiddenUntil = ""; changed = true; }
     if (quest.completedAt === undefined) { quest.completedAt = null; changed = true; }
     if (quest.startedAt === undefined) { quest.startedAt = null; changed = true; }
@@ -2627,6 +2629,10 @@ function createQuestObject() {
     firstAction: questMustDoElement && questMustDoElement.checked && questFirstActionElement
       ? questFirstActionElement.value.trim()
       : "",
+    // The reasons the Must do alarm shows, one per line
+    why: questMustDoElement && questMustDoElement.checked && questWhyElement
+      ? questWhyElement.value.trim()
+      : "",
     attachedTo: null,
     pinned: false,
     skillAdaptive: false,
@@ -2658,6 +2664,7 @@ function applySkillFields(obj) {
   obj.dueDate = "";
   obj.mustDo = false;
   obj.firstAction = "";
+  obj.why = "";
   obj.remindInQuiet = false;
   obj.adaptive = false;
   obj.streakEnabled = true;
@@ -2722,6 +2729,7 @@ function resetQuestForm() {
   if (questRemindInQuietElement) questRemindInQuietElement.checked = false;
   if (questMustDoElement) questMustDoElement.checked = false;
   if (questFirstActionElement) questFirstActionElement.value = "";
+  if (questWhyElement) questWhyElement.value = "";
   updateMustDoUI();
   if (questRepeatEveryElement) questRepeatEveryElement.value = 3;
   if (customIntervalContainer) customIntervalContainer.style.display = "none";
@@ -2809,6 +2817,7 @@ function startEditingQuest(quest) {
   if (questRemindInQuietElement) questRemindInQuietElement.checked = !!quest.remindInQuiet;
   if (questMustDoElement) questMustDoElement.checked = !!quest.mustDo;
   if (questFirstActionElement) questFirstActionElement.value = quest.firstAction || "";
+  if (questWhyElement) questWhyElement.value = quest.why || "";
   updateMustDoUI();
   if (questRepeatEveryElement) questRepeatEveryElement.value = quest.repeatEveryDays || 3;
   if (customIntervalContainer) {
@@ -4287,6 +4296,7 @@ function updateReviewSummary() {
   add("Repeats", repeatText)
   if (flags.length) add("Options", flags.join(" · "))
   if (questMustDoElement && questMustDoElement.checked) add("Must do", "⚠️ First action: " + escapeQuestText(questFirstActionElement.value.trim()))
+  if (questMustDoElement && questMustDoElement.checked && questWhyElement && questWhyElement.value.trim()) add("Why", escapeQuestText(questWhyElement.value.trim()).replace(/\n/g, "<br>"))
   reviewSummary.innerHTML = rows.join("")
 }
 
