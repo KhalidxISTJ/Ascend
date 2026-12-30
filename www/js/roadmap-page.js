@@ -1748,16 +1748,28 @@ function renderRootRoadmap() {
     return;
   }
 
-  const spacing = 170;
+  // One row when it fits. On a narrow screen the skills wrap onto more rows,
+  // so none of them end up outside the edges where they can't be reached.
+  const count = currentSkill.children.length;
 
-  const totalWidth = (currentSkill.children.length - 1) * spacing;
+  const canvasWidth = roadmapCanvas.clientWidth;
 
-  const startX = roadmapCanvas.clientWidth / 2 - totalWidth / 2;
+  const mostInARow = Math.max(1, Math.floor(canvasWidth / (canvasWidth < 600 ? 110 : 130)));
 
-  const childY = 190;
+  const perRow = Math.min(count, mostInARow);
+
+  const spacing = Math.min(170, canvasWidth / perRow);
+
+  const rowHeight = 145;
 
   currentSkill.children.forEach((child, index) => {
-    const x = startX + index * spacing;
+    const row = Math.floor(index / perRow);
+
+    const inThisRow = Math.min(perRow, count - row * perRow);
+
+    const x = canvasWidth / 2 + ((index % perRow) - (inThisRow - 1) / 2) * spacing;
+
+    const childY = 190 + row * rowHeight;
 
     // ======================================
     // NODE
@@ -1819,7 +1831,21 @@ function renderRootRoadmap() {
   svg.setAttribute("width", roadmapCanvas.scrollWidth);
 
   svg.setAttribute("height", roadmapCanvas.scrollHeight);
+
+  // the CSS height is only the visible part; the lines must reach the last row
+  svg.style.height = `${roadmapCanvas.scrollHeight}px`;
 }
+
+// Turning the phone or resizing the window changes how many skills fit in a row
+let rootWidthDrawn = window.innerWidth;
+
+window.addEventListener("resize", () => {
+  if (window.innerWidth === rootWidthDrawn) return;
+
+  rootWidthDrawn = window.innerWidth;
+
+  if (roadmapCanvas.querySelector(".roadmap-lines")) renderRoadmap();
+});
 
 // =======================
 // ADD SKILL

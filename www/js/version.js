@@ -7,6 +7,19 @@ const ASCEND_VERSION = {
 
   updates: [
     {
+      version: "1.15.1 Alpha",
+      date: "2026-12-29",
+      summary: "The Roadmap works on the phone again.",
+      sections: [
+        {
+          items: [
+            "Fixed: the Roadmap box was squashed to nothing on narrow screens.",
+            "Skills that don't fit next to each other go on the next row instead of off the screen.",
+          ],
+        },
+      ],
+    },
+    {
       version: "1.15.0 Alpha",
       date: "2026-12-28",
       summary: "Alarms show your why.",
